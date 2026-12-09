@@ -72,9 +72,28 @@ function encodeBip32Path(path) {
     return buf;
 }
 
+// Status words of the ZKNOX app (ecml-signer, src/sw.h) worth a readable message
+const SW_BLIND_SIGNING_DISABLED = 0xb00a;
+const SW_DENY = 0x6985;
+
 async function sendApdu(transport, ins, p1, p2, data) {
     const payload  = data ? Buffer.from(data) : Buffer.alloc(0);
-    const response = await transport.send(CLA, ins, p1, p2, payload);
+    let response;
+    try {
+        response = await transport.send(CLA, ins, p1, p2, payload);
+    } catch (e) {
+        if (e?.statusCode === SW_BLIND_SIGNING_DISABLED) {
+            throw new Error(
+                "The Ledger app refused to blind-sign (status 0xB00A). Open the app's Settings on the " +
+                "device, turn 'Blind signing' on and confirm the warning, then retry. Account creation and " +
+                "hash signing need it; only native and ERC-20 transfer UserOps are clear-signed."
+            );
+        }
+        if (e?.statusCode === SW_DENY) {
+            throw new Error("Rejected on the Ledger device.");
+        }
+        throw e;
+    }
     return response.subarray(0, response.length - 2);
 }
 
