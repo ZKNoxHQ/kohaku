@@ -1,7 +1,6 @@
+// The contracts are deployed on Sepolia only (deployments/deployments.json)
 const CHAIN_CONFIG = {
-    sepolia:         { id: 11155111, hex: '0xaa36a7', rpc: 'https://ethereum-sepolia-rpc.publicnode.com' },
-    arbitrumSepolia: { id: 421614,   hex: '0x66eee',  rpc: 'https://sepolia-rollup.arbitrum.io/rpc' },
-    baseSepolia:     { id: 84532,    hex: '0x14a34',  rpc: 'https://sepolia.base.org' },
+    sepolia: { id: 11155111, hex: '0xaa36a7', rpc: 'https://ethereum-sepolia-rpc.publicnode.com' },
 };
 
 function isMobile() {

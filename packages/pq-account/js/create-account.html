@@ -14,11 +14,7 @@
         </nav>
         <div class="bar-config">
             <label>Network</label>
-            <select id="targetNetwork">
-                <option value="sepolia" selected>Sepolia</option>
-                <option value="arbitrumSepolia">Arbitrum Sepolia</option>
-                <option value="baseSepolia">Base Sepolia</option>
-            </select>
+            <span class="bar-info" title="The contracts are deployed on Sepolia">Sepolia</span>
             <label>Mode</label>
             <select id="accountMode">
                 <option value="mldsa44_k1">ML-DSA-44 + K1</option>
@@ -48,8 +44,8 @@
 
     window.__updateFactory = updateFactory;
 
-    // Set factory for default selection
-    updateFactory(document.getElementById('targetNetwork').value);
+    // Sepolia only
+    updateFactory('sepolia');
     </script>
 
     <!-- <div class="warning">
@@ -96,37 +92,15 @@
 
     <div id="output"></div>
 
-    <!-- Mode toggle + network selector + wallet auto-sync + accountMode wiring -->
+    <!-- Mode toggle + accountMode wiring (Sepolia only) -->
     <script>
     (function() {
-        const rpcDefaults = {
-            sepolia:         'https://ethereum-sepolia-rpc.publicnode.com',
-            arbitrumSepolia: 'https://sepolia-rollup.arbitrum.io/rpc',
-            baseSepolia:     'https://sepolia.base.org',
-        };
-
-        const chainToNetwork = {
-            '0xaa36a7': 'sepolia',
-            '0x66eee':  'arbitrumSepolia',
-            '0x14a34':  'baseSepolia',
-        };
-
-        const sel = document.getElementById('targetNetwork');
-        const rpcInput = document.getElementById('rpcUrl');
         const accountModeSelect = document.getElementById('accountMode');
         const pqAlgoName = document.getElementById('pqAlgoName');
 
-        // Dropdown change → update RPC URL + factory
-        sel.addEventListener('change', () => {
-            const key = sel.value;
-            if (rpcDefaults[key]) rpcInput.value = rpcDefaults[key];
-            if (window.__updateFactory) window.__updateFactory(key);
-        });
-
         // Account mode change → update factory + toggle Falcon notice
         accountModeSelect.addEventListener('change', () => {
-            const networkKey = sel.value;
-            if (window.__updateFactory) window.__updateFactory(networkKey, accountModeSelect.value);
+            if (window.__updateFactory) window.__updateFactory('sepolia', accountModeSelect.value);
 
             const isFalcon = accountModeSelect.value.startsWith('falcon');
             if (pqAlgoName) pqAlgoName.textContent = isFalcon ? 'Falcon-512' : 'ML-DSA-44';
@@ -149,8 +123,6 @@
             modeLedger.classList.remove('active');
             document.getElementById('panel-hot').classList.add('active');
             document.getElementById('panel-ledger').classList.remove('active');
-            // Re-sync from wallet when switching back
-            walletSync();
         });
 
         modeLedger.addEventListener('click', () => {
@@ -160,34 +132,6 @@
             document.getElementById('panel-ledger').classList.add('active');
             document.getElementById('panel-hot').classList.remove('active');
         });
-
-        // ── Wallet auto-sync (Hot Wallet mode only) ──
-        function isHotMode() {
-            return modeHot.classList.contains('active');
-        }
-
-        function syncFromWallet(chainIdHex) {
-            if (!isHotMode()) return;
-            const key = chainToNetwork[chainIdHex.toLowerCase()];
-            if (!key) return;
-            sel.value = key;
-            if (rpcDefaults[key]) rpcInput.value = rpcDefaults[key];
-            if (window.__updateFactory) window.__updateFactory(key);
-        }
-
-        async function walletSync() {
-            if (!window.ethereum || !isHotMode()) return;
-            try {
-                const chainId = await window.ethereum.request({ method: 'eth_chainId' });
-                syncFromWallet(chainId);
-            } catch (e) {}
-        }
-
-        // Init
-        if (window.ethereum) {
-            walletSync();
-            window.ethereum.on('chainChanged', syncFromWallet);
-        }
     })();
     </script>
 

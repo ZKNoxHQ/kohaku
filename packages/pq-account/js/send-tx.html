@@ -16,11 +16,7 @@
             <label>Pimlico</label>
             <input type="text" id="pimlicoApiKey" value="pim_i3rJWDhHAhvqmPgaA3DsUo">
             <label>Network</label>
-            <select id="targetNetwork">
-                <option value="sepolia" data-chain="11155111" selected>Sepolia</option>
-                <option value="arbitrumSepolia" data-chain="421614">Arbitrum Sepolia</option>
-                <option value="baseSepolia" data-chain="84532">Base Sepolia</option>
-            </select>
+            <span class="bar-info" title="The contracts are deployed on Sepolia">Sepolia</span>
             <label>Mode</label>
             <select id="pqAlgo">
                 <option value="mldsa">ML-DSA-44 + K1</option>
@@ -96,30 +92,9 @@
 
     <div id="output"></div>
 
-    <!-- Network selector + wallet auto-sync + PQ algo wiring -->
+    <!-- Mode toggle + PQ algo wiring (Sepolia only) -->
     <script>
     (function() {
-        const rpcDefaults = {
-            sepolia:         'https://ethereum-sepolia-rpc.publicnode.com',
-            arbitrumSepolia: 'https://sepolia-rollup.arbitrum.io/rpc',
-            baseSepolia:     'https://sepolia.base.org',
-        };
-
-        const chainToNetwork = {
-            '0xaa36a7': 'sepolia',
-            '0x66eee':  'arbitrumSepolia',
-            '0x14a34':  'baseSepolia',
-        };
-
-        const sel = document.getElementById('targetNetwork');
-        const rpcInput = document.getElementById('rpcUrl');
-
-        // Dropdown change → update RPC URL
-        sel.addEventListener('change', () => {
-            const key = sel.value;
-            if (rpcDefaults[key]) rpcInput.value = rpcDefaults[key];
-        });
-
         // ── PQ algorithm change → disable Ledger if Falcon ──
         const pqAlgoSelect = document.getElementById('pqAlgo');
         const modeSoft   = document.getElementById('mode-soft');
@@ -141,7 +116,6 @@
             modeLedger.classList.remove('active');
             document.getElementById('panel-soft').classList.add('active');
             document.getElementById('panel-ledger').classList.remove('active');
-            walletSync();
         });
 
         modeLedger.addEventListener('click', () => {
@@ -151,32 +125,6 @@
             document.getElementById('panel-ledger').classList.add('active');
             document.getElementById('panel-soft').classList.remove('active');
         });
-
-        // ── Wallet auto-sync (Software mode only) ──
-        function isSoftMode() {
-            return modeSoft.classList.contains('active');
-        }
-
-        function syncFromWallet(chainIdHex) {
-            if (!isSoftMode()) return;
-            const key = chainToNetwork[chainIdHex.toLowerCase()];
-            if (!key) return;
-            sel.value = key;
-            if (rpcDefaults[key]) rpcInput.value = rpcDefaults[key];
-        }
-
-        async function walletSync() {
-            if (!window.ethereum || !isSoftMode()) return;
-            try {
-                const chainId = await window.ethereum.request({ method: 'eth_chainId' });
-                syncFromWallet(chainId);
-            } catch (e) {}
-        }
-
-        if (window.ethereum) {
-            walletSync();
-            window.ethereum.on('chainChanged', syncFromWallet);
-        }
     })();
     </script>
 

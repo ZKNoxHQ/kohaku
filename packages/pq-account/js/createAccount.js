@@ -49,7 +49,7 @@ async function main(mode) {
             signer = new LedgerEthSigner(transport, provider);
             await signer.getAddress();
         } else {
-            const selectedNetwork = document.getElementById('targetNetwork')?.value;
+            const selectedNetwork = 'sepolia'; // the contracts are deployed on Sepolia only
             const { provider: eipProvider, isWalletConnect } = await getProvider(selectedNetwork);
 
             const expectedChainHex = getChainHex(selectedNetwork);
@@ -304,23 +304,14 @@ export async function deployERC4337Account(
         }
         const feeData = await provider.getFeeData();
 
-        let maxFee, maxPriority;
+        const minTip = 1_000_000n;
+        const maxPriority = feeData.maxPriorityFeePerGas > minTip
+            ? feeData.maxPriorityFeePerGas
+            : minTip;
 
-        if (network.chainId === 84532n || network.chainId === 8453n) {
-            // Base Sepolia / Base Mainnet
-            maxPriority = 0n;
-            maxFee = feeData.maxFeePerGas ?? 1_000_000n;
-        } else {
-            // Other chains (keep your logic)
-            const minTip = 1_000_000n;
-            maxPriority = feeData.maxPriorityFeePerGas > minTip
-                ? feeData.maxPriorityFeePerGas
-                : minTip;
-
-            maxFee = feeData.maxFeePerGas
-                ? feeData.maxFeePerGas * 2n
-                : maxPriority * 2n;
-        }
+        const maxFee = feeData.maxFeePerGas
+            ? feeData.maxFeePerGas * 2n
+            : maxPriority * 2n;
 
         console.log("Confirm the transaction in your wallet…");
 
