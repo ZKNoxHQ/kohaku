@@ -1,7 +1,24 @@
+allowBuilds:
+  blake-hash: true
+  es5-ext: true
+  esbuild: true
+  keccak: true
+  msgpackr-extract: true
+  protobufjs: true
 autoInstallPeers: false
+blockExoticSubdeps: false
+minimumReleaseAgeExclude:
+  - '@privacy-paymasters/sdk@0.0.5'
+  - "@saga-sync/client@0.4.0"
 packages:
   - "packages/provider"
-  - "packages/railgun"
   - "packages/privacy-pools"
+  - "packages/plugins"
+  - "packages/tornado-cash"
+  - "packages/mimc-tree"
+  - "packages/poseidon"
+  - "packages/poseidon-lean-imt"
+  - "packages/railgun"
+  - "packages/social-recovery"
   - "examples/pq-account"
   - "docs"

@@ -1,6 +1,6 @@
 {
   "name": "@kohaku-eth/example-pq-account",
-  "version": "0.0.1-alpha.1",
+  "version": "0.0.1-alpha.2",
   "description": "Post-quantum ERC4337 account creation and transaction interface",
   "type": "module",
   "private": true,
@@ -22,7 +22,7 @@
     "tailwind-merge": "^3.4.0",
     "tailwind-variants": "^3.2.2",
     "ts-pattern": "^5.9.0",
-    "viem": "^2.45.1",
+    "viem": "^2.51.3",
     "wagmi": "^3.4.1"
   },
   "devDependencies": {

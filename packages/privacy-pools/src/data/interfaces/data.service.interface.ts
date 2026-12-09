@@ -1,0 +1,104 @@
+import { ChainId } from "@kohaku-eth/plugins";
+import { ParseAbiItem } from "viem";
+import { Address } from "../../interfaces/types.interface";
+import {
+  ENTRYPOINT_EVENTS_SIGNATURES,
+  POOL_EVENTS_SIGNATURES,
+} from "../abis/events.abi";
+import {
+  IAsset,
+  IEntrypointDepositEvent,
+  ILeafInsertedEvent,
+  IPoolRegisteredEvent,
+  IPoolWindDownEvent,
+  IRawPoolDepositEvent,
+  IRawRagequitEvent,
+  IRawWithdrawalEvent,
+  IRootUpdatedEvent,
+} from "./events.interface";
+
+type IEventsMap = Record<string, ParseAbiItem<string>>;
+
+export interface IGetEventsParams<T> {
+  events: T | T[];
+  fromBlock: bigint;
+  toBlock?: bigint;
+  address: bigint;
+}
+
+export interface IEntrypointEvents {
+  EntrypointDeposited: IEntrypointDepositEvent;
+  RootUpdated: IRootUpdatedEvent;
+  PoolRegistered: IPoolRegisteredEvent;
+  PoolWindDown: IPoolWindDownEvent;
+}
+
+export interface IPoolEvents {
+  PoolDeposited: IRawPoolDepositEvent;
+  Withdrawn: IRawWithdrawalEvent;
+  Ragequit: IRawRagequitEvent;
+  LeafInserted: ILeafInsertedEvent;
+}
+
+type IGroupedEvents<NamesTable extends Record<string, unknown>> = {
+  [key in keyof NamesTable]: NamesTable[key][];
+};
+
+export type GetEventsFn<
+  EventsMap extends IEventsMap,
+  ParsedEvents extends { [key in keyof EventsMap]: unknown },
+> = <const T extends keyof ParsedEvents = never>(
+  params: IGetEventsParams<T>,
+) => Promise<
+  Pick<IGroupedEvents<ParsedEvents>, T> & {
+    fromBlock: bigint;
+    toBlock: bigint;
+  }
+>;
+
+export interface IPoolConfig {
+  poolAddress: Address;
+  minimumDepositAmount: bigint;
+  vettingFeeBPS: bigint;
+  maxRelayFeeBPS: bigint;
+}
+
+export interface IDataService {
+  getPoolEvents: GetEventsFn<typeof POOL_EVENTS_SIGNATURES, IPoolEvents>;
+  getEntrypointEvents: GetEventsFn<
+    typeof ENTRYPOINT_EVENTS_SIGNATURES,
+    IEntrypointEvents
+  >;
+  getAsset(assetAddress: Address): Promise<IAsset>;
+  getPoolAsset(poolAddress: Address): Promise<Address>;
+  getPoolForAsset(
+    entrypointAddress: Address,
+    assetAddress: Address,
+  ): Promise<IPoolConfig>;
+  getPoolScope(poolAddress: Address): Promise<bigint>;
+  getChainId(): Promise<ChainId>;
+  /** Latest block number. A sync resolves it once and scans every contract up to it. */
+  getBlockNumber(): Promise<bigint>;
+  /** Last finalized block: sync state from blocks after it is dropped and rescanned. */
+  getFinalizedBlockNumber(): Promise<bigint>;
+  /** EOA transaction count (native nonce) for an address — used to bind a 7702
+   * authorization for a reused wallet-path delegator (see `paymasterWithdrawThunk`). */
+  getTransactionCount(address: `0x${string}`): Promise<number>;
+
+  /** The Pool's currentRoot(), at `blockNumber` when given (latest otherwise). */
+  getPoolStateRoot(poolAddress: Address, blockNumber?: bigint): Promise<bigint>;
+  /** The Entrypoint's latestRoot(), at `blockNumber` when given (latest otherwise). */
+  getEntrypointLatestRoot(entrypointAddress: Address, blockNumber?: bigint): Promise<bigint>;
+  getLatestBlockTimestamp(): Promise<bigint>;
+  getBlockTimestamp(blockNumber: bigint): Promise<bigint>;
+  /**
+   * Prices a wei-denominated gas fee in `feeToken` via the paymaster's own
+   * oracle (same pool/TWAP it enforces during validation), so feePaid >= required
+   * holds by construction for paymaster-sponsored withdrawals.
+   */
+  quoteWeiInToken(
+    paymasterAddress: Address,
+    feeToken: Address,
+    weiAmount: bigint,
+  ): Promise<bigint>;
+}

@@ -1,15 +1,7 @@
 name: 'Setup Workspace'
-description: 'Sets up Node.js, pnpm, caching, installs dependencies, and builds packages'
+description: 'Sets up Node.js, pnpm, Rust, Foundry, and builds packages'
 
 inputs:
-  node-version:
-    description: 'Node.js version to use'
-    required: false
-    default: '24.x'
-  pnpm-version:
-    description: 'pnpm version to use'
-    required: false
-    default: '10.10.0'
   build-packages:
     description: 'Whether to build packages'
     required: false
@@ -18,15 +10,58 @@ inputs:
 runs:
   using: 'composite'
   steps:
+    - name: Install Rust toolchain
+      uses: dtolnay/rust-toolchain@master
+      with:
+        toolchain: 1.93.0
+        components: rust-src,llvm-tools
+        targets: wasm32-unknown-unknown
+
+    - uses: Swatinem/rust-cache@v2
+
+    - name: Install Foundry
+      uses: foundry-rs/foundry-toolchain@v1
+      with:
+        version: v1.4.4
+
+    # wasm-pack 0.14 still bundles Binaryen 117, which cannot parse current Rust +
+    # wasm-bindgen wasm. Nix devShell puts newer binaryen on PATH; CI needs the same.
+    - name: Install wasm-pack
+      uses: jetli/wasm-pack-action@v0.4.0
+      with:
+        version: v0.14.0
+
+    - name: Install binaryen (wasm-opt for wasm-pack)
+      shell: bash
+      env:
+        BINARYEN_TAG: version_129
+      run: |
+        set -euo pipefail
+        case "${RUNNER_ARCH}" in
+          X64|X86) target=x86_64-linux ;;
+          ARM64|ARM) target=aarch64-linux ;;
+          *) echo "unsupported RUNNER_ARCH=${RUNNER_ARCH}"; exit 1 ;;
+        esac
+        url="https://github.com/WebAssembly/binaryen/releases/download/${BINARYEN_TAG}/binaryen-${BINARYEN_TAG}-${target}.tar.gz"
+        curl -fsSL "$url" | tar xz -C "${RUNNER_TEMP}"
+        bin="${RUNNER_TEMP}/binaryen-${BINARYEN_TAG}/bin"
+        echo "$bin" >> "${GITHUB_PATH}"
+        # GITHUB_PATH only affects later steps; export for this step's wasm-opt check.
+        export PATH="$bin:$PATH"
+        wasm-opt --version
+
+    - name: Install just
+      uses: extractions/setup-just@v2
+
     - name: Setup Node.js
       uses: actions/setup-node@v4
       with:
-        node-version: ${{ inputs.node-version }}
+        node-version: '24'
 
     - name: Setup pnpm
       uses: pnpm/action-setup@v4
       with:
-        version: ${{ inputs.pnpm-version }}
+        version: '11'
 
     - name: Get pnpm store directory
       shell: bash
@@ -44,7 +79,6 @@ runs:
     - name: Install dependencies
       shell: bash
       run: |
-        pnpm config set auto-install-peers false
         pnpm install --ignore-scripts
 
     - name: Build packages
@@ -52,9 +86,3 @@ runs:
       shell: bash
       run: |
         pnpm build
-
-    - name: Install Foundry
-      uses: foundry-rs/foundry-toolchain@v1
-      with:
-        version: stable
-    

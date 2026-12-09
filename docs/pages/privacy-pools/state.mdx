@@ -1,0 +1,104 @@
+# Notes and history
+
+`balance` is the summary. `notes`, `history`, and `ragequit` are how a wallet shows the positions behind it and lets the user exit a deposit the association set has not approved.
+
+All three call `sync` first. `sync()` on its own is there when you want to warm the cache without reading.
+
+```ts
+await pools.sync()
+```
+
+A sync reads the chain head once, scans the entrypoint and every pool up to that block, and stores it as the next starting point. If any scan fails, the whole sync fails and the next one retries the same range, so an event is never skipped.
+
+The association set is the exception. If the ASP service is down, or serves a tree that does not match the on-chain root, the sync still succeeds and logs a warning. The last good set stays, so `approved` and the `'pending'` balance can be out of date (and every deposit reads as pending if no set was ever fetched). `prepareUnshield` throws until a sync gets the current set, because the entrypoint only accepts proofs against its latest root. Each sync tries again.
+
+### Clean resync for an old saved state
+
+States saved before finalized-block tracking get a one-time 7,200-block rewind. If an old wallet still shows a ragequit that no longer exists on chain, it may have been orphaned farther behind the saved head. For this suspected case, remove only that chain and entrypoint's `privacy-pool-state-v2-<chainId>-<entrypointAddress>` key from the backing store: `chainStorage` if configured, otherwise `host.storage`. Keep the keystore and other plugin keys.
+
+Restart the app, or create a fresh storage object and plugin, to discard the cached state in memory. Disable `initialState` for this recovery, then call `sync()` with a current chain data source. This scans from the entrypoint's deployment block and may take time. This recovery is opt-in, not a required migration.
+
+## Notes
+
+```ts
+const open = await pools.notes()
+const usdc = await pools.notes(
+  [{ __type: 'erc20', contract: USDC }],
+  false,
+)
+const withSpent = await pools.notes([], true)
+```
+
+The first argument filters by asset. An empty list means every asset. The second includes notes whose balance is already zero. It defaults to `false`.
+
+Each note has:
+
+| Field | Meaning |
+| --- | --- |
+| `label` | Id you pass to `ragequit`. |
+| `value` | Original deposit value. |
+| `balance` | What is left. |
+| `assetAddress` | Pool asset, as a bigint. `E_ADDRESS` is ETH. |
+| `approved` | `true` once the association set has accepted the deposit. |
+| `reviewStatus` | `'approved'`, `'pending'`, `'declined'`, or `'poi_required'`. The last two need `aspReviewServiceFactory`, see [Review status](/privacy-pools/configuration#review-status). |
+| `precommitment` | The note's precommitment. |
+| `deposit` | Deposit index in this account's sequence. |
+| `withdraw` | How many withdrawals have already spent this note. |
+
+Approved balance is what `prepareUnshield` can spend. Unapproved balance is the `'pending'` row from `balance`, declined and proof-of-innocence-required deposits included. Sum `balance` yourself if you render a custom total. `balance()` already splits the two.
+
+## History
+
+```ts
+const events = await pools.history()
+const usdcEvents = await pools.history([
+  { __type: 'erc20', contract: USDC },
+])
+```
+
+Events come back newest first. Each one is a deposit, a withdrawal, or a ragequit.
+
+| Common fields | |
+| --- | --- |
+| `type` | `'deposit'`, `'withdrawal'`, or `'ragequit'` |
+| `value` | Amount the event moved. For a deposit this is the amount credited after the vetting fee. |
+| `assetAddress`, `poolAddress` | Bigints. |
+| `transactionHash`, `blockNumber`, `logIndex`, `timestamp` | Where it happened. The timestamp is an estimate, see below. |
+
+Deposits also carry `depositor`, `label`, and `aspStatus` (the note's `reviewStatus`). Ragequits carry `ragequitter`. Withdrawals carry the shared fields only.
+
+`transactionHash` on the event is a bigint. Format it to hex when you link to a block explorer.
+
+### What history asks the RPC
+
+`history` never asks the RPC about the account's own blocks or transactions. The transaction hash, log index, and block number come from the sync, which fetches every pool event for everyone. The saga `/v2` index publishes transaction hashes; the root saga index does not, and states synced by older versions did not keep them. Those events have `transactionHash` `0n`, and `logIndex` `0` when it is missing too. Clear the stored state and sync again (over RPC or the `/v2` saga index) if you need them.
+
+Timestamps are interpolated. The plugin fetches the block header at every multiple of 32768 blocks (about 4.5 days) from the entrypoint's deployment to the synced head, plus the head itself, and caches them with the history. Which headers it asks for depends on the chain and the head, never on the account. An event's time is interpolated between the two headers around it, so it is off by the slots missed in between: on mainnet usually under a minute and at most a few minutes, on Sepolia sometimes tens of minutes. The first call fetches about 130 headers on mainnet. Later calls fetch the new grid points and the head.
+
+Exact headers for the account's blocks, even mixed with random decoy blocks, would tell the RPC that the account acted in one of a few blocks. The grid tells it nothing the sync did not.
+
+## Ragequit
+
+Ragequit pulls the unapproved value of specific notes back out, as public transactions the user signs. It is the exit when a deposit should not wait for the association set, or should not enter it, and the usual one for a `'declined'` deposit.
+
+```ts
+const pending = (await pools.notes()).filter((note) => !note.approved)
+const { txns } = await pools.ragequit(pending.map((note) => note.label))
+
+for (const tx of txns) {
+  const hash = await signer.sendTransaction(tx)
+  await provider.waitForTransaction(hash)
+}
+```
+
+`ragequit` takes labels, not asset addresses. One label is one note. The returned `txns` are `{ to, data, value }` calls to the pool, sent by the user's public account, the same way a shield is sent. An empty label list builds no transactions.
+
+The contract does not consult the ASP for a ragequit, so `ragequit` syncs without calling the ASP service and works while it is down.
+
+Approved value stays in the pool. Withdraw that with [prepareUnshield](/privacy-pools/withdrawals).
+
+After the ragequit transactions confirm, `notes` and `balance` drop the unapproved amount on the next sync.
+
+## Showing it in a wallet
+
+A practical screen is three numbers from `balance` (approved, pending, and their sum), a list from `notes` for the asset the user picked, and `history` for the activity row. Offer ragequit on pending notes, and unshield on approved ones. With review status on, tell the user when a note is `'declined'` (ragequit is the way out) or `'poi_required'` (they can submit a proof of innocence instead). The CLI reads notes while it computes a max unshield amount in [`src/lib/unshield-flow.ts`](https://github.com/kassandraoftroy/kohaku-cli/blob/main/src/lib/unshield-flow.ts).

@@ -1,5 +1,6 @@
 import { Filter } from "ox/Filter";
-import { TxData, TxLog, TransactionReceipt } from "./tx";
+import { TxLog, TransactionReceipt, CallData, TxData } from "./tx";
+import { RpcRequest } from "ox/RpcRequest";
 
 /**
  * Abstract provider interface for blockchain interactions
@@ -7,6 +8,11 @@ import { TxData, TxLog, TransactionReceipt } from "./tx";
  */
 export type EthereumProvider<T = unknown> = {
   _internal: T;
+
+  /**
+   * Get the chain ID
+   */
+  getChainId(): Promise<bigint>;
 
   /**
    * Fetch logs from the blockchain
@@ -37,6 +43,31 @@ export type EthereumProvider<T = unknown> = {
    * Get transaction receipt
    */
   getTransactionReceipt(txHash: string): Promise<TransactionReceipt | null>;
+
+  /**
+   * Generic make request method to be able to use ABIs
+   */
+  request(request: Pick<RpcRequest, 'method' | 'params'>): Promise<unknown>;
+
+  /**
+   * Make a call to the blockchain without sending a transaction
+   */
+  call(call: CallData): Promise<`0x${string}` | undefined>;
+
+  /**
+   * Estimate gas for a transaction
+   */
+  estimateGas(call: CallData): Promise<bigint>;
+
+  /**
+   * Get the current gas price
+   */
+  getGasPrice(): Promise<bigint>;
+
+  /**
+   * Gets the transaction count (nonce) for an address, optionally at a specific block
+   */
+  getTransactionCount(address: `0x${string}`, block?: number): Promise<number>;
 }
 
 /**

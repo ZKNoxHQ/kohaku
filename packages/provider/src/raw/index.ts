@@ -1,10 +1,19 @@
 import { Hex } from "ox/Hex";
-import { EthereumProvider, TransactionReceipt, TxLog } from "..";
+import { EthereumProvider, TransactionReceipt, TxLog, CallData } from "..";
 import { HexString, hexToBigInt } from "./hex";
 import { Provider } from 'ox/Provider';
 import { Block, Filter } from "ox";
+import { toHex } from "viem";
+import { resolveWaitForTransactionOptions, waitForReceipt, WaitForTransactionOptions } from './wait';
 
-export const raw = (client: Provider): EthereumProvider<Provider> => {
+export type { WaitForTransactionOptions } from './wait';
+
+export type RawProviderOptions = {
+    waitForTransaction?: Partial<WaitForTransactionOptions>;
+};
+
+export const raw = (client: Provider, options: RawProviderOptions = {}): EthereumProvider<Provider> => {
+    const waitOptions = resolveWaitForTransactionOptions(options.waitForTransaction);
     const getTransactionReceipt = async (txHash: string): Promise<TransactionReceipt | null> => {
         const receipt = await client.request({
             method: 'eth_getTransactionReceipt',
@@ -18,6 +27,7 @@ export const raw = (client: Provider): EthereumProvider<Provider> => {
 
     return {
         _internal: client,
+        request: client.request.bind(client),
         async getLogs(params: Filter.Filter): Promise<TxLog[]> {
             const logs = await client.request({
                 method: 'eth_getLogs',
@@ -25,6 +35,14 @@ export const raw = (client: Provider): EthereumProvider<Provider> => {
             });
 
             return logs.map(convertLog);
+        },
+        async getChainId(): Promise<bigint> {
+            const hex = await client.request({
+                method: 'eth_chainId',
+                params: undefined,
+            });
+
+            return hexToBigInt(hex);
         },
         async getBlockNumber(): Promise<bigint> {
             const hex = await client.request({
@@ -34,24 +52,8 @@ export const raw = (client: Provider): EthereumProvider<Provider> => {
 
             return hexToBigInt(hex);
         },
-        async waitForTransaction(txHash: string): Promise<void> {
-            const start = Date.now();
-
-            const timeoutMs = 10000;
-            const pollIntervalMs = 100;
-
-            while (true) {
-                const receipt = await getTransactionReceipt(txHash);
-
-                if (receipt) return;
-
-                if (Date.now() - start > timeoutMs) {
-                    throw new Error(`Timed out waiting for transaction: ${txHash}`);
-                }
-
-                await new Promise(resolve => setTimeout(resolve, pollIntervalMs));
-            }
-        },
+        waitForTransaction: (txHash: string): Promise<void> =>
+            waitForReceipt(txHash, () => getTransactionReceipt(txHash), waitOptions),
         async getBalance(address: Hex, block?: Block.Identifier | Block.Tag): Promise<bigint> {
             const hex = await client.request({
                 method: 'eth_getBalance',
@@ -68,7 +70,39 @@ export const raw = (client: Provider): EthereumProvider<Provider> => {
 
             return hex ?? '0x';
         },
+        async call(call: CallData): Promise<`0x${string}` | undefined> {
+            const result = await client.request({
+                method: 'eth_call',
+                params: [call, call.block ?? 'latest'],
+            }) as `0x${string}`;
+
+            return result;
+        },
+        async estimateGas(call: CallData): Promise<bigint> {
+            const hex = await client.request({
+                method: 'eth_estimateGas',
+                params: [call],
+            }) as HexString;
+
+            return hexToBigInt(hex);
+        },
+        async getGasPrice(): Promise<bigint> {
+            const hex = await client.request({
+                method: 'eth_gasPrice',
+                params: undefined,
+            }) as HexString;
+
+            return hexToBigInt(hex);
+        },
         getTransactionReceipt,
+        async getTransactionCount(address: `0x${string}`, block?: number): Promise<number> {
+            const hex = await client.request({
+                method: 'eth_getTransactionCount',
+                params: [address, block ? toHex(block) : 'latest'],
+            }) as HexString;
+
+            return Number(hexToBigInt(hex));
+        }
     }
 }
 
@@ -77,6 +111,8 @@ type RpcLog = {
     topics: string[];
     data: HexString;
     address: HexString;
+    logIndex?: HexString | null;
+    transactionHash?: HexString | null;
 };
 
 type RpcReceipt = {
@@ -91,6 +127,8 @@ const convertLog = (log: RpcLog): TxLog => ({
     topics: [...log.topics],
     data: log.data,
     address: log.address,
+    ...(log.logIndex ? { logIndex: Number(hexToBigInt(log.logIndex)) } : {}),
+    ...(log.transactionHash ? { transactionHash: log.transactionHash } : {}),
 });
 
 const convertReceipt = (receipt: RpcReceipt): TransactionReceipt => ({
