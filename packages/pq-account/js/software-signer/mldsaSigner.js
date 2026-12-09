@@ -1,4 +1,4 @@
-import { ml_dsa44 } from '@noble/post-quantum/ml-dsa';
+import { ml_dsa44 } from '@noble/post-quantum/ml-dsa.js';
 import { hexToU8 } from '../utils.js';
 
 let _secretKey = null;
@@ -12,8 +12,8 @@ export async function init(config) {
 
 export async function sign(messageBytes) {
     if (!_secretKey) throw new Error("Signer not initialized — call init() first");
-    // return ml_dsa44.sign(messageBytes, _secretKey, { extraEntropy: false });
-    return ml_dsa44.sign(_secretKey, messageBytes);
+    // noble/post-quantum >= 0.4: sign(message, secretKey, opts); hedged (fresh randomness) by default
+    return ml_dsa44.sign(messageBytes, _secretKey);
 }
 
 export function getPublicKey() {

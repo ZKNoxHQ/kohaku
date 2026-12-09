@@ -3,7 +3,12 @@ src = "src"
 out = "out"
 libs = ["lib"]
 optimizer = true
-optimizer_runs = 10000
+# the settings of the ETHDILITHIUM `for-audit` build: its kernels need the IR
+# pipeline (stack too deep otherwise), and optimizer_runs high enough that the
+# packed kernels' 32-byte lane constants stay PUSH32 (at 10000 the most frequent
+# one is CODECOPYed at every use, +95k gas per verification)
+optimizer_runs = 1000000
+via_ir = true
 solc_version = "0.8.30"
 evm_version = "cancun"
 ffi = true
@@ -13,6 +18,7 @@ fs_permissions = [{ access = "read-write", path = "./" }]
 
 [profile.lite]
 optimizer = false
+via_ir = true
 solc_version = "0.8.30"
 evm_version = "cancun"
 

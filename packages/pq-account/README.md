@@ -5,7 +5,7 @@ The account lets us verify two signatures rather than only one.
 The goal is to enable post-quantum signatures while keeping the current ECDSA verification.
 
 ## How to run
-In order to run the tests, it is required to install the requirements for both Solidity and python (the python signer is used inside the Solidity tests):
+The tests sign through `vm.ffi`: the ML-DSA signatures with the JavaScript signer of ETHDILITHIUM (`lib/ETHDILITHIUM/js`, on `@noble/post-quantum`, needs node), the Falcon signatures with the Python signer of ETHFALCON (`lib/ETHFALCON/pythonref`). Install Foundry, the submodules and both signers with:
 ```
 make install
 ```
@@ -16,11 +16,27 @@ make test_opt
 Note that Falcon key generation in python is a bit slow, and the test file computes it several times.
 In order to run tests separately:
 ```
-forge test test/ZKNOX_ERC4337_account_K1_FALCON.t.sol -vv
-forge test test/ZKNOX_ERC4337_account_K1_MLDSA.t.sol -vv
-forge test test/ZKNOX_ERC4337_account_R1_FALCON.t.sol -vv
-forge test test/ZKNOX_ERC4337_account_R1_MLDSA.t.sol -vv
+forge test --match-path test/ZKNOX_ERC4337_account_K1_FALCON.t.sol -vv
+forge test --match-path test/ZKNOX_ERC4337_account_K1_MLDSA.t.sol -vv
+forge test --match-path test/ZKNOX_ERC4337_account_R1_FALCON.t.sol -vv
+forge test --match-path test/ZKNOX_ERC4337_account_R1_MLDSA.t.sol -vv
 ```
+`test/ZKNOX_ERC4337_account_onchain_fixed_contracts.t.sol` runs against the deployed factory of a chain when given `--fork-url` (skipped otherwise).
+
+ETHDILITHIUM is tracked on its `for-audit` branch: the ML-DSA verifiers, the JavaScript signer, the C reference implementation and the NIST test vectors, no Python. Its kernels need the IR pipeline, hence `via_ir = true` in `foundry.toml`.
+
+## Design: the post-quantum key travels with the signature
+The account stores the pre-quantum key (20 or 64 bytes) and only **`keccak256` of the post-quantum key material**, 32 bytes. Every user operation signature is
+```
+userOp.signature = abi.encode(preQuantumSig, postQuantumKey, postQuantumSig)
+```
+and the account checks `keccak256(postQuantumKey)` against its commitment before handing the key to the verifier. The key is thus fixed at account creation and never chosen by the party being verified, and nothing is written per key beyond 32 bytes.
+
+This is the caller pattern the ML-DSA verifier of ETHDILITHIUM is designed for (`DECISIONS.md`, ADR-007 and ADR-016): `ZKNOX_dilithium44` takes the 21,216-byte expanded key in the calldata of every verification and stores nothing. Storing the key on chain (SSTORE2, as the previous `PKContract` design did) costs about 4.3M gas per account today and about 33M once state creation is repriced (EIP-8037, live on Sepolia since October 2026); carrying it costs about 380k gas of calldata per operation instead.
+
+The post-quantum key material is what the verifier's `setKey` returns for the key given to the factory: the expanded key itself for ML-DSA-44 (`js/utils_mldsa.js`, `to_expanded_encoded_bytes`), the compacted public key for Falcon (`js/utils_falcon.js`). The account emits it in `PostQuantumKeySet(bytes32 keyHash, bytes key)` at creation.
+
+A userOp signature is about 23.8 kB for ML-DSA-44. This is far below the 128 kB mempool limit but may hit bundler policies; the relayed paths are not concerned.
 
 ## Fixed contracts
 
@@ -29,17 +45,18 @@ forge test test/ZKNOX_ERC4337_account_R1_MLDSA.t.sol -vv
 - `ERC7913P256Verifier.sol` (from OpenZeppelin):  verifies an ECDSA signature on P256 using the precompile `p256verifiy`.
 
 ### Post-quantum logic contracts
-- `ZKNOX_dilithium.sol`: verifies a MLDSA signature,
+- `ZKNOX_dilithium44.sol` (ETHDILITHIUM): verifies a MLDSA (ML-DSA-44) signature, the expanded public key in calldata. It is bound (by code hash) to a Keccak-f[1600] helper contract, deployed once per chain.
 - `ZKNOX_falcon.sol`: verifies a FALCON signature.
+- `ZKNOX_ethfalcon.sol`: verifies a ETHFALCON signature.
 
 ## User contracts
 Each user owns a 4337 account contract which contains:
-- a `pre_quantum_pubkey` in `bytes`; it can be an ethereum address (20 bytes) or a P256 point (64 bytes)
-- a `post_quantum_pubkey` in `bytes`; the address of a `PKContract` for MLDSA, the public key bytes for FALCON
-- a `pre_quantum_logic_contract_address` referring to one of the two pre-quantum fixed contracts above,
-- a `post_quantum_logic_contract_address` referring to one of the two post-quantum fixed contracts above,
+- a `preQuantumPubKey` in `bytes`; it can be an ethereum address (20 bytes) or a P256 point (64 bytes)
+- a `postQuantumPubKeyHash`, `keccak256` of the post-quantum key material (see above)
+- a `preQuantumLogicContractAddress` referring to one of the two pre-quantum fixed contracts above,
+- a `postQuantumLogicContractAddress` referring to one of the post-quantum fixed contracts above,
 
-Note: for MLDSA, this requires an extra contract `PKContract` storing the MLDSA public key.
+The factory (`ZKNOX_PQFactory.sol`) takes the full keys: `createAccount(preQuantumPubKey, postQuantumPubKey)`, the latter being the 21,216-byte expanded key for ML-DSA-44.
 
 ## Onchain Sepolia Testnets
 Because of the high gas amount, we decided to deploy the contracts on both L1 Sepolia and Arbitrum Sepolia.
@@ -47,20 +64,23 @@ Because of the high gas amount, we decided to deploy the contracts on both L1 Se
 ### Fixed contracts
 The signature verifier contract addresses are fixed and deployed once for all. The address of the contracts are provided in the `deployments/deployments.json` file.
 
-### Example of user MLDSA PK contracts
-MLDSA public keys are large and we decided to write them inside contracts. Thus, each user needs to submit his (20kB) expanded MLDSA public key as an initialization step.
+The ML-DSA-44 verifier is deployed in two steps (`script/DeployFixedContracts.s.sol`), each recorded in `deployments.json`: `F1600FixedContract` (the Keccak-f[1600] helper, key `f1600`), then `MLDSA44FixedContract` (`ZKNOX_dilithium44`, key `mldsa44`, the one the `MLDSA44_*` factories use; `mldsa` is the former verifier). For instance, on Sepolia:
+```
+forge script script/DeployFixedContracts.s.sol:F1600FixedContract --rpc-url $RPC --broadcast
+forge script script/DeployFixedContracts.s.sol:MLDSA44FixedContract --rpc-url $RPC --broadcast
+forge script script/DeployFactories.s.sol:MLDSA44_ECDSAk1_Factory --rpc-url $RPC --broadcast
+forge script script/DeployFactories.s.sol:MLDSA44_ECDSAr1_Factory --rpc-url $RPC --broadcast
+```
+(plus `--private-key`, `--ledger` or `--account` for the sender, and `--verify` if wanted.)
 
-We provide an example of public key contract for MLDSA, on the two testnets:
+On L1 Sepolia, add `--gas-estimate-multiplier 800` to every deployment: since its fork of 2026-10-05, Sepolia charges about 1,546 gas per byte of deployed code instead of 200 (EIP-8037), while forge's simulation still prices code at 200 gas per byte, so its gas limits are too low and the transactions run out of gas. The 21.6 kB helper and the 22.9 kB verifier each need about 34M gas there (4.7M estimated), a factory about 10.5M (2.2M estimated), an account about 7M. Arbitrum Sepolia and Base Sepolia keep the old price.
 
-|Expanded PubKey Example for|Address on L1 Sepolia | Address on Arbitrum Sepolia|
-|-|-|-|
-|MLDSA   | [0xCc28B19d743F3E139D6D8078B6600bad95CD7B2c](https://sepolia.etherscan.io/address/0x898Fec6390D8297BC0C92F834E4210a821ccD8B8#code) | [0x8e130f25f30c9375971c9469f2adc30b6e91846f](https://sepolia.arbiscan.io/address/0x8e130f25f30c9375971c9469f2adc30b6e91846f#code) |
-
-Note that these contracts do not correspond to the latest update of the contracts, but illustrate the structure of the contracts containing the public key.
+### Example of user account
+The `mldsa44_k1` factory on L1 Sepolia created [0x447A853AB5d5626865f405141aED118B1394aB31](https://sepolia.etherscan.io/address/0x447A853AB5d5626865f405141aED118B1394aB31) for the test keys of `test/Constants.sol` (`test/ZKNOX_ERC4337_account_onchain_fixed_contracts.t.sol` on a fork). No per-user key contract exists anymore: the account holds the 32-byte commitment and the 21,216-byte key comes with each signature (23,936 bytes of `userOp.signature` with ECDSA-k1).
 
 ### Gas cost
-Using the current contracts, the gas cost is the following:
+Using the current contracts, the gas cost of `handleOps` with one user operation (`testExecute`, Foundry's EVM) is the following:
 |Contracts|MLDSA|FALCON|
 |-|-|-|
-|ECDSA-k1|8.39M|4.06M|
-|ECDSA-r1|8.40M|4.07M|
+|ECDSA-k1|1.08M|4.10M|
+|ECDSA-r1|1.32M|4.34M|

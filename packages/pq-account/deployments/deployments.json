@@ -21,6 +21,16 @@
         "address": "0xDB5F45915EbD4647874d5ffFd31a331eE4554c27",
         "salt": "0x04fa1129a356f5ab25425d18392543dff0a54ccebcddeaeb981d723185b012ba",
         "saltLabel": "ZKNOX_ECDSA_R1_VERIFIER_V0_0_1"
+      },
+      "f1600": {
+        "address": "0x1F9Ba54b6200896D1114943c244965154E263971",
+        "salt": "0xd032baeea83b7f1457d9f06e501d1210f81c02f8731a2e8df51d911b9150116e",
+        "saltLabel": "ZKNOX_F1600_HELPER_V0_0_1"
+      },
+      "mldsa44": {
+        "address": "0xEd502A1E08Ffb23cb8D465F6357c45aDBF9946ef",
+        "salt": "0xc47b294a974ea298c82cefdfd3a9e64c1d1e53cfe71ffc3544d9713d41509760",
+        "saltLabel": "ZKNOX_MLDSA44_VERIFIER_V0_0_1"
       }
     },
     "accounts": {
@@ -51,6 +61,20 @@
         "preQuantum": "ecdsa_r1",
         "salt": "0xcd9f6a1e52dab0f82b40cf51d7cd57368f300b0eb262d58a521f229d9d55679a",
         "saltLabel": "ZKNOX_FALCON_R1_FACTORY_V0_0_4"
+      },
+      "mldsa44_k1": {
+        "address": "0x45e2Ff9e4F4767932C58dAc1d4f4e0CD11903055",
+        "postQuantum": "mldsa44",
+        "preQuantum": "ecdsa_k1",
+        "salt": "0x8c0e62e6ca22834de3d9cf2b20bf8680df6afd143a4ce7ac908711d997ed4c2d",
+        "saltLabel": "ZKNOX_MLDSA44_K1_FACTORY_V0_0_1"
+      },
+      "mldsa44_r1": {
+        "address": "0xc5AeD3d6fE02F66669e1B53e62319f4Da1b55C8e",
+        "postQuantum": "mldsa44",
+        "preQuantum": "ecdsa_r1",
+        "salt": "0xcfd822a9ca83cc28b00a0ec83c8d267b37384ee3c089187335a11b30ef4017b8",
+        "saltLabel": "ZKNOX_MLDSA44_R1_FACTORY_V0_0_1"
       }
     }
   },

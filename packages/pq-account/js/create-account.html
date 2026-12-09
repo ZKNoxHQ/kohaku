@@ -21,7 +21,7 @@
             </select>
             <label>Mode</label>
             <select id="accountMode">
-                <option value="mldsa_k1">ML-DSA-44 + K1</option>
+                <option value="mldsa44_k1">ML-DSA-44 + K1</option>
                 <option value="falcon_k1">Falcon-512 + K1</option>
             </select>
         </div>
@@ -38,7 +38,7 @@
 
     function updateFactory(networkKey, accountMode) {
         const factorySpan = document.getElementById('factory');
-        accountMode = accountMode || document.getElementById('accountMode')?.value || 'mldsa_k1';
+        accountMode = accountMode || document.getElementById('accountMode')?.value || 'mldsa44_k1';
         if (networkKey && deployments[networkKey] && deployments[networkKey].accounts[accountMode]) {
             factorySpan.textContent = deployments[networkKey].accounts[accountMode].address;
         } else {

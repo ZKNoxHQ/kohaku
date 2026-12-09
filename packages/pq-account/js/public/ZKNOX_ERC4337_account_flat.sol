@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-pragma solidity ^0.8.25;
+pragma solidity >=0.5.0 ^0.8.25 ^0.8.28;
 
 // lib/account-abstraction/contracts/utils/Exec.sol
 
@@ -1211,12 +1211,34 @@ abstract contract BaseAccount is IAccount {
 
 // src/ZKNOX_ERC4337_account.sol
 
+/**
+ * @title ZKNOX_ERC4337_account
+ * @notice ERC-4337 account checked by two signatures, a pre-quantum one (ECDSA
+ *         k1 or r1) and a post-quantum one (ML-DSA or Falcon), each through an
+ *         ISigVerifier logic contract.
+ *
+ *         The pre-quantum key is small and stored. The post-quantum key is not:
+ *         the account stores only `keccak256` of the key material its verifier
+ *         wants (`setKey` output: the 21,216-byte expanded key for ML-DSA-44,
+ *         the 1,024-byte packed key for Falcon), and every userOp signature
+ *         carries that key material along with the two signatures,
+ *         `abi.encode(preQuantumSig, postQuantumKey, postQuantumSig)`. The key
+ *         is checked against the commitment before it is handed to the
+ *         verifier, so it is fixed at account creation and never chosen by the
+ *         party being verified (ETHDILITHIUM DECISIONS.md ADR-007, ADR-016).
+ *         Nothing is written per key beyond 32 bytes, which keeps account
+ *         creation cheap once state creation is repriced (EIP-8037).
+ */
 contract ZKNOX_ERC4337_account is BaseAccount {
     IEntryPoint private _entryPoint;
-    bytes private preQuantumPubKey;
-    bytes private postQuantumPubKey;
-    address private preQuantumLogicContractAddress;
-    address private postQuantumLogicContractAddress;
+    bytes public preQuantumPubKey;
+    bytes32 public postQuantumPubKeyHash;
+    address public preQuantumLogicContractAddress;
+    address public postQuantumLogicContractAddress;
+
+    /// @notice The post-quantum key material (as returned by the verifier's
+    ///         `setKey`) the account is committed to: what every signature must carry.
+    event PostQuantumKeySet(bytes32 indexed keyHash, bytes key);
 
     constructor(
         IEntryPoint _entryPoint0,
@@ -1229,9 +1251,11 @@ contract ZKNOX_ERC4337_account is BaseAccount {
         // prequantum logic and key
         preQuantumLogicContractAddress = _preQuantumLogicContractAddress;
         preQuantumPubKey = ISigVerifier(preQuantumLogicContractAddress).setKey(_preQuantumPubKey);
-        // postquantum logic and key
+        // postquantum logic and key: validated by the verifier, committed to by hash
         postQuantumLogicContractAddress = _postQuantumLogicContractAddress;
-        postQuantumPubKey = ISigVerifier(postQuantumLogicContractAddress).setKey(_postQuantumPubKey);
+        bytes memory postQuantumKey = ISigVerifier(postQuantumLogicContractAddress).setKey(_postQuantumPubKey);
+        postQuantumPubKeyHash = keccak256(postQuantumKey);
+        emit PostQuantumKeySet(postQuantumPubKeyHash, postQuantumKey);
     }
 
     /// @inheritdoc BaseAccount
@@ -1239,63 +1263,34 @@ contract ZKNOX_ERC4337_account is BaseAccount {
         return _entryPoint;
     }
 
-    /// @notice Verify hybrid signature (pre- and post-quantum)
-    /// @param preQPubKey is a pre-quantum public key
-    /// @param postQPubKey is a post-quantum public key
-    /// @param preQLogicContractAddress the logic of the pre-quantum verification
-    /// @param postQLogicContractAddress the logic of the post-quantum verification
-    /// @param digest The data that was signed
-    /// @param preQuantumSig the pre-quantum signature: [r, s, v] for k1, [r, s] for r1
-    /// @param postQuantumSig the post-quantum signature (depending on the scheme)
-    /// @return true if both signatures are valid
-    function isValid(
-        bytes memory preQPubKey,
-        bytes memory postQPubKey,
-        address preQLogicContractAddress,
-        address postQLogicContractAddress,
-        bytes32 digest,
-        bytes memory preQuantumSig,
-        bytes memory postQuantumSig
-    ) public view returns (bool) {
-        // Validate digest length
-        if (digest.length > 32) {
-            return false;
-        }
-
-        // Verify pre-quantum signature
-        ISigVerifier preQuantumCore = ISigVerifier(preQLogicContractAddress);
-        if (preQuantumCore.verify(preQPubKey, digest, preQuantumSig) != preQuantumCore.verify.selector) {
-            return false;
-        }
-
-        // Verify post-quantum signature
-        ISigVerifier postQuantumCore = ISigVerifier(postQLogicContractAddress);
-        if (postQuantumCore.verify(postQPubKey, digest, postQuantumSig) != postQuantumCore.verify.selector) {
-            return false;
-        }
-        return true;
-    }
-
     /// @inheritdoc BaseAccount
+    /// @dev userOp.signature = abi.encode(preQuantumSig, postQuantumKey, postQuantumSig)
     function _validateSignature(PackedUserOperation calldata userOp, bytes32 userOpHash)
         internal
         virtual
         override
         returns (uint256 validationData)
     {
-        (bytes memory preQuantumSig, bytes memory postQuantumSig) = abi.decode(userOp.signature, (bytes, bytes));
-        bool result = isValid(
-            preQuantumPubKey,
-            postQuantumPubKey,
-            preQuantumLogicContractAddress,
-            postQuantumLogicContractAddress,
-            userOpHash,
-            preQuantumSig,
-            postQuantumSig
-        );
-        if (!result) {
+        (bytes memory preQuantumSig, bytes memory postQuantumKey, bytes memory postQuantumSig) =
+            abi.decode(userOp.signature, (bytes, bytes, bytes));
+
+        // The key handed to the verifier must be the one committed to at creation
+        if (keccak256(postQuantumKey) != postQuantumPubKeyHash) {
             return SIG_VALIDATION_FAILED;
         }
+
+        // Verify pre-quantum signature
+        ISigVerifier preQuantumCore = ISigVerifier(preQuantumLogicContractAddress);
+        if (preQuantumCore.verify(preQuantumPubKey, userOpHash, preQuantumSig) != preQuantumCore.verify.selector) {
+            return SIG_VALIDATION_FAILED;
+        }
+
+        // Verify post-quantum signature
+        ISigVerifier postQuantumCore = ISigVerifier(postQuantumLogicContractAddress);
+        if (postQuantumCore.verify(postQuantumKey, userOpHash, postQuantumSig) != postQuantumCore.verify.selector) {
+            return SIG_VALIDATION_FAILED;
+        }
+
         return SIG_VALIDATION_SUCCESS;
     }
 

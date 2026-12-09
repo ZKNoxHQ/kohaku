@@ -7,11 +7,14 @@ import { signHybridUserOp, setTransportMode } from './hardware-signer/ledgerTran
 import {
     createBaseUserOperation,
     signUserOpHybrid,
+    encodeHybridSignature,
     estimateUserOperationGas,
     updateUserOpWithGasEstimates,
     submitUserOperation,
     ENTRY_POINT_ADDRESS
 } from './userOperation.js';
+import { to_expanded_encoded_bytes } from './utils_mldsa.js';
+import { toFalconEncodedBytes } from './utils_falcon.js';
 
 import * as softMldsa  from './software-signer/mldsaSigner.js';
 import * as softFalcon from './software-signer/falconSigner.js';
@@ -39,13 +42,22 @@ function pqDummySigLen(pqAlgo) {
 }
 
 /**
- * Build a dummy hybrid signature for gas estimation.
+ * Build a dummy hybrid signature for gas estimation: dummy signatures, but the
+ * real key material, so that the calldata the bundler meters is the real one.
  */
-export function getDummySignature(pqAlgo = 'mldsa') {
-    const abi = ethers.AbiCoder.defaultAbiCoder();
+export function getDummySignature(pqAlgo = 'mldsa', pqKey) {
     const dummyEcdsa = ethers.hexlify(new Uint8Array(65).fill(0xff));
     const dummyPq    = ethers.hexlify(new Uint8Array(pqDummySigLen(pqAlgo)).fill(0xff));
-    return abi.encode(["bytes", "bytes"], [dummyEcdsa, dummyPq]);
+    return encodeHybridSignature(dummyEcdsa, pqKey, dummyPq);
+}
+
+/**
+ * The post-quantum key material the account is committed to (keccak256 in the
+ * account, see PostQuantumKeySet): the encoded public key of the PQ signer.
+ */
+async function getPostQuantumKeyMaterial(pq, pqAlgo) {
+    const publicKey = await pq.getPublicKey();
+    return pqAlgo === 'falcon' ? toFalconEncodedBytes(publicKey) : to_expanded_encoded_bytes(publicKey);
 }
 
 /**
@@ -57,7 +69,7 @@ const PQ_VERIFIER_SLOT = 4;
 
 /** Verifier names in deployments.json that each pqAlgo can legitimately talk to. */
 const PQ_VERIFIERS = {
-    mldsa:  ['mldsa'],
+    mldsa:  ['mldsa', 'mldsa44'],
     falcon: ['falcon'],
 };
 
@@ -122,13 +134,17 @@ export async function sendERC4337Transaction(
             await pq.init({ postQuantumSeed });
         }
 
+        // The key material every signature carries (the account only stores its hash)
+        const pqKey = await getPostQuantumKeyMaterial(pq, pqAlgo);
+        console.log("- Post-quantum key material: " + ethers.dataLength(pqKey) + " bytes, hash " + ethers.keccak256(pqKey));
+
         // 1. Create base UserOp
         let userOp = await createBaseUserOperation(
             accountAddress, targetAddress, value, callData, provider, bundlerUrl
         );
 
         // 2. Dummy signature for gas estimation
-        userOp.signature = getDummySignature(pqAlgo);
+        userOp.signature = getDummySignature(pqAlgo, pqKey);
 
         // 3. Estimate gas
         const gasEstimates = await estimateUserOperationGas(userOp, bundlerUrl);
@@ -150,11 +166,10 @@ export async function sendERC4337Transaction(
                 result.ecdsaS,
                 ethers.toBeHex(result.ecdsaV + 27, 1),
             ]);
-            const abi = ethers.AbiCoder.defaultAbiCoder();
-            userOp.signature = abi.encode(["bytes", "bytes"], [ecdsaSig, result.mldsaSignature]);
+            userOp.signature = encodeHybridSignature(ecdsaSig, pqKey, result.mldsaSignature);
         } else {
             userOp.signature = await signUserOpHybrid(
-                userOp, ENTRY_POINT_ADDRESS, network.chainId, ecdsa, pq
+                userOp, ENTRY_POINT_ADDRESS, network.chainId, ecdsa, pq, pqKey
             );
         }
         console.log("Signature ready.");

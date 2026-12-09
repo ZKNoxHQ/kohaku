@@ -1,23 +1,23 @@
 import { ethers } from 'ethers';
-import { shake128, shake256 } from '@noble/hashes/sha3';
-import { genCrystals } from '@noble/post-quantum/_crystals';
+import { shake128, shake256 } from '@noble/hashes/sha3.js';
+import { ntt, polyShiftD } from './ntt_mldsa.js';
+
+// ML-DSA-44 public key expansion into the form the on-chain verifier
+// (ZKNOX_dilithium44, ETHDILITHIUM `for-audit`) reads: the same bytes as
+// `publicKeyToBlob44` of lib/ETHDILITHIUM/js/mldsa44.js.
 
 const N = 256;
-const Q = 8380417;
-const D = 13;
+const K = 4;
+const L = 4;
+const RHO_BYTES = 32;
+const T1_POLY_BYTES = 320; // 256 coefficients of 10 bits
 
-const { NTT } = genCrystals({
-    N, Q, F: 8347681, ROOT_OF_UNITY: 1753,
-    newPoly: (n) => new Int32Array(n),
-    isKyber: false, brvBits: 8,
-});
+/** Flat key layout read by the verifier: 20 polynomials of [32][32 words], then tr. */
+export const POLY_BYTES44 = 1056;
+export const KEY_POLYS44 = 20; // 16 of A plus 4 of t1
+export const KEY_BYTES44 = KEY_POLYS44 * POLY_BYTES44 + 96; // 21,216, tr included
 
-function polyShiftl(p) {
-    for (let i = 0; i < N; i++) p[i] <<= D;
-    return p;
-}
-
-function RejectionSamplePoly(rho, i, j, N = 256, q = 8380417) {
+function RejectionSamplePoly(rho, i, j, q = 8380417) {
     const seed = new Uint8Array(rho.length + 2);
     seed.set(rho, 0);
     seed[rho.length]     = j;
@@ -42,6 +42,7 @@ function RejectionSamplePoly(rho, i, j, N = 256, q = 8380417) {
     return r;
 }
 
+/** ExpandA (FIPS 204 Alg. 32): A_hat[i][j] = RejNTTPoly(rho || j || i). */
 export function recoverAhat(rho, K, L) {
     const A_hat = [];
     for (let i = 0; i < K; i++) {
@@ -54,10 +55,8 @@ export function recoverAhat(rho, K, L) {
     return A_hat;
 }
 
-const newPoly = () => new Int32Array(N);
-
 function polyDecode10Bits(bytes) {
-    const poly = newPoly();
+    const poly = new Int32Array(N);
     let r = 0n;
     for (let i = 0; i < bytes.length; i++) r |= BigInt(bytes[i]) << BigInt(8 * i);
 
@@ -69,13 +68,9 @@ function polyDecode10Bits(bytes) {
 }
 
 /**
- * Decode ML-DSA-44 public key into { rho, t1, tr }.
+ * Decode ML-DSA-44 public key into { rho, t1, tr } (pkDecode plus tr = SHAKE256(pk, 64)).
  */
 export function decodePublicKey(publicKey) {
-    const RHO_BYTES    = 32;
-    const K            = 4;
-    const T1_POLY_BYTES = 320;
-
     if (publicKey.length !== RHO_BYTES + K * T1_POLY_BYTES)
         throw new Error('Invalid publicKey length');
 
@@ -95,6 +90,7 @@ export function compact_module_256(data, m) {
     return data.map(row => row.map(p => compact_poly_256(p, m)));
 }
 
+/** Packs 256 coefficients of m bits into 256/m-coefficient words (little end first). */
 export function compact_poly_256(coeffs, m) {
     if (m >= 256) throw new Error('m must be less than 256');
     if ((coeffs.length * m) % 256 !== 0)
@@ -122,23 +118,34 @@ export function compact_poly_256(coeffs, m) {
     return b;
 }
 
+const word = (v) => BigInt(v).toString(16).padStart(64, '0');
+
+/** One polynomial as the verifier reads it: a length word of 32, then its 32 words. */
+function encodePoly(poly) {
+    if (poly.length !== 32) throw new Error(`a polynomial is 32 words, got ${poly.length}`);
+    return word(32) + poly.map(word).join('');
+}
+
+/**
+ * The expanded public key as `ZKNOX_dilithium44` takes it (21,216 bytes, hex):
+ * A_hat row by row (16 polynomials), then NTT(t1 * 2^d) (4 polynomials), each
+ * packed as 32 words of eight 32-bit fields behind a length word of 32, then a
+ * length word of 64 and tr. This is the `postQuantumPubKey` given to the
+ * factory, what the account commits to by keccak256, and the key material every
+ * userOp signature carries.
+ */
 export function to_expanded_encoded_bytes(publicKey) {
     const { rho, t1, tr } = decodePublicKey(publicKey);
-    t1.forEach(poly => NTT.encode(polyShiftl(poly)));
 
-    const A_hat = recoverAhat(rho, 4, 4);
-    const A_hat_compact = compact_module_256(A_hat, 32);
-    const A_hat_stringified = A_hat_compact.map(row =>
-        row.map(col => col.map(val => val.toString()))
-    );
+    const aHat = compact_module_256(recoverAhat(rho, K, L), 32);        // [4][4][32 words]
+    const t1Ntt = t1.map(p => Array.from(ntt(polyShiftD(p))));          // NTT(t1 * 2^d), FIPS 204 ordering
+    const t1Hat = compact_module_256([t1Ntt], 32)[0];                   // [4][32 words]
 
-    const t1_compact = compact_module_256([t1], 32)[0];
-    const t1_stringified = t1_compact.map(row =>
-        row.map(val => val.toString())
-    );
+    const polys = [...aHat.flat(), ...t1Hat];
+    if (polys.length !== KEY_POLYS44) throw new Error(`expected 20 polynomials, got ${polys.length}`);
 
-    const abiCoder = ethers.AbiCoder.defaultAbiCoder();
-    const aHatEncoded = abiCoder.encode(["uint256[][][]"], [A_hat_stringified]);
-    const t1Encoded   = abiCoder.encode(["uint256[][]"], [t1_stringified]);
-    return abiCoder.encode(["bytes", "bytes", "bytes"], [aHatEncoded, tr, t1Encoded]);
+    const body = polys.map(encodePoly).join('') + word(64) + ethers.hexlify(tr).slice(2);
+    if (body.length / 2 !== KEY_BYTES44)
+        throw new Error(`key is ${body.length / 2} bytes, expected ${KEY_BYTES44}`);
+    return '0x' + body;
 }

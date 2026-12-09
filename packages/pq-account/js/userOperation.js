@@ -172,26 +172,38 @@ export function getUserOpHash(userOp, entryPointAddress, chainId) {
 // ─── Signing ────────────────────────────────────────────────────────────
 
 /**
+ * Encode the account's hybrid signature:
+ *   abi.encode(preQuantumSig, postQuantumKey, postQuantumSig)
+ * The account stores only keccak256 of the post-quantum key material, so every
+ * signature carries it: the 21,216-byte expanded ML-DSA-44 key, or the 20-byte
+ * SSTORE2 pointer for Falcon (see the account's PostQuantumKeySet event).
+ */
+export function encodeHybridSignature(preQuantumSig, postQuantumKey, postQuantumSig) {
+    const abi = ethers.AbiCoder.defaultAbiCoder();
+    return abi.encode(
+        ["bytes", "bytes", "bytes"],
+        [ethers.hexlify(preQuantumSig), ethers.hexlify(postQuantumKey), ethers.hexlify(postQuantumSig)]
+    );
+}
+
+/**
  * Hybrid signature (ECDSA + PQ).
  * Both signers are injected — works for software or hardware.
  *
  * @param {object} ecdsaSigner - { signHash(Uint8Array) → { serialized } }
- * @param {object} mldsaSigner - { sign(Uint8Array) → Uint8Array }
+ * @param {object} pqSigner    - { sign(Uint8Array) → Uint8Array }
+ * @param {string} pqKey       - the post-quantum key material the account is committed to (hex)
  */
 export async function signUserOpHybrid(
-    userOp, entryPointAddress, chainId, ecdsaSigner, mldsaSigner
+    userOp, entryPointAddress, chainId, ecdsaSigner, pqSigner, pqKey
 ) {
     const userOpHash = getUserOpHash(userOp, entryPointAddress, chainId);
     const hashBytes  = ethers.getBytes(userOpHash);
 
-    const postQuantumSig = await mldsaSigner.sign(hashBytes);
+    const postQuantumSig = await pqSigner.sign(hashBytes);
     const ecdsaResult    = await ecdsaSigner.signHash(hashBytes);
 
-    const abi = ethers.AbiCoder.defaultAbiCoder();
-    return abi.encode(
-        ["bytes", "bytes"],
-        [ecdsaResult.serialized, ethers.hexlify(postQuantumSig)]
-    );
+    return encodeHybridSignature(ecdsaResult.serialized, pqKey, postQuantumSig);
 }
 
 // ─── Submission ─────────────────────────────────────────────────────────

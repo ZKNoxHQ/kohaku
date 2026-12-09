@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: UNLICENSED
-pragma solidity ^0.8.13;
+pragma solidity ^0.8.25;
 
-import {Test, console} from "forge-std/Test.sol";
+import {Test, Vm, console} from "forge-std/Test.sol";
 
 import {EntryPoint} from "account-abstraction/contracts/core/EntryPoint.sol";
 import {IEntryPoint} from "account-abstraction/contracts/interfaces/IEntryPoint.sol";
@@ -13,11 +13,10 @@ import {Strings} from "openzeppelin-contracts/contracts/utils/Strings.sol";
 import {ZKNOX_ERC4337_account} from "../src/ZKNOX_ERC4337_account.sol";
 
 import {PythonSigner} from "ETHFALCON/src/ZKNOX_PythonSigner.sol";
-import {_packSignature} from "ETHFALCON/src/ZKNOX_common.sol";
-// TODO: This is not part of Dilithium so it should be moved in the future
-import {Constants} from "ETHDILITHIUM/test/seed.sol";
+import {_packUint256Array, _packSignature} from "ETHFALCON/src/ZKNOX_common.sol";
+import {Constants} from "./Constants.sol";
 import {ZKNOX_falcon} from "ETHFALCON/src/ZKNOX_falcon.sol";
-import {ECDSAr1Verifier} from "lib/InterfaceVerifier/src/VerifierECDSAr1.sol";
+import {ECDSAr1Verifier} from "InterfaceVerifier/VerifierECDSAr1.sol";
 
 function bytes32ToHex(bytes32 value) pure returns (string memory) {
     return Strings.toHexString(uint256(value), 32);
@@ -29,14 +28,13 @@ contract TestERC4337_Account is Test {
     TestTarget target;
 
     address public owner;
-    uint256 public ownerPrivateKey;
+    // the post-quantum key material the account is committed to and every signature carries:
+    // whatever `ZKNOX_falcon.setKey` returned (the 1024-byte packed key here), read from the creation event
+    bytes postQuantumKey;
+
     PythonSigner pythonSigner = new PythonSigner();
 
     function setUp() public {
-        /**
-         *
-         */
-
         address postQuantumLogicAddress = address(new ZKNOX_falcon());
         address preQuantumLogicAddress = address(new ECDSAr1Verifier());
 
@@ -48,18 +46,17 @@ contract TestERC4337_Account is Test {
         // Signing a nonce to get access to pubkey
         string memory seedStr = Constants.SEED_POSTQUANTUM_STR;
         (uint256[32] memory pkCompact,,) = pythonSigner.sign("lib/ETHFALCON/pythonref", "0xabcd", "NIST", seedStr);
-        uint256[] memory pkArray = new uint256[](32);
-        for (uint256 i = 0; i < 32; i++) pkArray[i] = pkCompact[i];
-        bytes memory postQuantumPubKey = abi.encode(pkArray);
+        bytes memory postQuantumPubKey = _packUint256Array(pkCompact);
 
-        // Deploy the Smart Account
+        // Deploy the Smart Account, and read the key material it committed to
+        vm.recordLogs();
         account = new ZKNOX_ERC4337_account(
-            entryPoint,
-            preQuantumPubKey,
-            postQuantumPubKey,
-            preQuantumLogicAddress,
-            postQuantumLogicAddress
+            entryPoint, preQuantumPubKey, postQuantumPubKey, preQuantumLogicAddress, postQuantumLogicAddress
         );
+        postQuantumKey = _postQuantumKeyFromLogs(vm.getRecordedLogs());
+        assertEq(keccak256(postQuantumKey), keccak256(postQuantumPubKey), "Falcon setKey returns the key itself");
+        assertEq(account.postQuantumPubKeyHash(), keccak256(postQuantumKey), "account commits to the key");
+
         // Deploy TestTarget
         target = new TestTarget();
 
@@ -69,6 +66,27 @@ contract TestERC4337_Account is Test {
         owner = 0x1234567890123456789012345678901234567890;
     }
 
+    function _postQuantumKeyFromLogs(Vm.Log[] memory logs) internal pure returns (bytes memory) {
+        bytes32 topic = keccak256("PostQuantumKeySet(bytes32,bytes)");
+        for (uint256 i = 0; i < logs.length; i++) {
+            if (logs[i].topics.length > 0 && logs[i].topics[0] == topic) {
+                return abi.decode(logs[i].data, (bytes));
+            }
+        }
+        revert("PostQuantumKeySet not emitted");
+    }
+
+    /// @notice Signs the userOpHash with both FNDSA and ECDSA-r1; the signature carries the key pointer
+    function _sign(bytes32 userOpHash) internal returns (bytes memory) {
+        string memory data = bytes32ToHex(userOpHash);
+        (, bytes memory salt, uint256[32] memory s2Compact) =
+            pythonSigner.sign("lib/ETHFALCON/pythonref", data, "NIST", Constants.SEED_POSTQUANTUM_STR);
+        (bytes32 r, bytes32 s) = vm.signP256(Constants.SEED_PREQUANTUM, userOpHash);
+        bytes memory preQuantumSig = abi.encodePacked(r, s);
+        bytes memory postQuantumSig = _packSignature(salt, s2Compact);
+        return abi.encode(preQuantumSig, postQuantumKey, postQuantumSig);
+    }
+
     function testValidateUserOpSuccess() public {
         // Create a UserOperation
         PackedUserOperation memory userOp = _createUserOp();
@@ -76,15 +94,7 @@ contract TestERC4337_Account is Test {
         // Generate the userOpHash
         bytes32 userOpHash = entryPoint.getUserOpHash(userOp);
 
-        // Sign the userOpHash with both FNDSA and ECDSA
-        string memory data = bytes32ToHex(userOpHash);
-        string memory seedStr = Constants.SEED_POSTQUANTUM_STR;
-        (, bytes memory salt, uint256[32] memory s2Compact) =
-            pythonSigner.sign("lib/ETHFALCON/pythonref", data, "NIST", seedStr);
-        (bytes32 r, bytes32 s) = vm.signP256(Constants.SEED_PREQUANTUM, userOpHash);
-        bytes memory preQuantumSig = abi.encodePacked(r, s);
-        bytes memory postQuantumSig = _packSignature(salt, s2Compact);
-        userOp.signature = abi.encode(preQuantumSig, postQuantumSig);
+        userOp.signature = _sign(userOpHash);
 
         vm.prank(address(entryPoint));
         uint256 validationData = account.validateUserOp(userOp, userOpHash, 0);
@@ -99,16 +109,32 @@ contract TestERC4337_Account is Test {
 
         // Create invalid signatures
         (bytes32 r, bytes32 s) = (bytes32(0), bytes32(0));
-        bytes memory s2 = hex"00";
         bytes memory invalidPreQuantumSig = abi.encodePacked(r, s);
-        bytes memory invalidPostQuantumSig = abi.encodePacked(s2);
-        userOp.signature = abi.encode(invalidPreQuantumSig, invalidPostQuantumSig);
+        bytes memory invalidPostQuantumSig = hex"00";
+        userOp.signature = abi.encode(invalidPreQuantumSig, postQuantumKey, invalidPostQuantumSig);
 
         vm.prank(address(entryPoint));
         uint256 validationData = account.validateUserOp(userOp, userOpHash, 0);
 
         // Check that validation failed (1 = SIG_VALIDATION_FAILED)
         assertEq(validationData, 1, "Invalid signature should fail");
+    }
+
+    function testValidateUserOpWrongPostQuantumKey() public {
+        PackedUserOperation memory userOp = _createUserOp();
+        bytes32 userOpHash = entryPoint.getUserOpHash(userOp);
+
+        // the right signatures, but another key than the committed one (one bit flipped)
+        bytes memory signature = _sign(userOpHash);
+        (bytes memory preQuantumSig,, bytes memory postQuantumSig) = abi.decode(signature, (bytes, bytes, bytes));
+        bytes memory otherKey = bytes.concat(postQuantumKey);
+        otherKey[100] ^= 0x01;
+        userOp.signature = abi.encode(preQuantumSig, otherKey, postQuantumSig);
+
+        vm.prank(address(entryPoint));
+        uint256 validationData = account.validateUserOp(userOp, userOpHash, 0);
+
+        assertEq(validationData, 1, "A key other than the committed one should fail");
     }
 
     function testExecute() public {
@@ -118,15 +144,7 @@ contract TestERC4337_Account is Test {
         // Generate the userOpHash
         bytes32 userOpHash = entryPoint.getUserOpHash(userOp);
 
-        // Sign the userOpHash with both FNDSA and ECDSA
-        string memory data = bytes32ToHex(userOpHash);
-        string memory seedStr = Constants.SEED_POSTQUANTUM_STR;
-        (, bytes memory salt, uint256[32] memory s2Compact) =
-            pythonSigner.sign("lib/ETHFALCON/pythonref", data, "NIST", seedStr);
-        (bytes32 r, bytes32 s) = vm.signP256(Constants.SEED_PREQUANTUM, userOpHash);
-        bytes memory preQuantumSig = abi.encodePacked(r, s);
-        bytes memory postQuantumSig = _packSignature(salt, s2Compact);
-        userOp.signature = abi.encode(preQuantumSig, postQuantumSig);
+        userOp.signature = _sign(userOpHash);
 
         // Create an array with a single UserOperation
         PackedUserOperation[] memory ops = new PackedUserOperation[](1);
@@ -152,10 +170,7 @@ contract TestERC4337_Account is Test {
     function _createUserOp() internal view returns (PackedUserOperation memory) {
         // Encode the call to sayHello
         bytes memory callData = abi.encodeWithSelector(
-            account.execute.selector,
-            address(target),
-            0,
-            abi.encodeWithSignature("sayHello(string)", "Hello from UserOp")
+            account.execute.selector, address(target), 0, abi.encodeWithSignature("sayHello(string)", "Hello from UserOp")
         );
 
         return PackedUserOperation({

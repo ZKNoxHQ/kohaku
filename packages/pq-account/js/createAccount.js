@@ -1,6 +1,7 @@
 import { ethers } from 'ethers';
-import { nttCompact, redirectConsole } from './utils.js';
+import { redirectConsole } from './utils.js';
 import { to_expanded_encoded_bytes } from './utils_mldsa.js';
+import { toFalconEncodedBytes } from './utils_falcon.js';
 import { deriveSeeds } from './pqslip.js';
 import * as softEcdsaKeygen from './software-signer/ecdsaKeygen.js';
 import * as softMldsaKeygen from './software-signer/mldsaKeygen.js';
@@ -16,27 +17,6 @@ import { getProvider, getChainHex, disconnectWC } from './walletProvider.js';
 
 // ─── Helpers ────────────────────────────────────────────────────────────
 
-/**
- * Encode a Falcon-512 public key for the on-chain verifier.
- */
-function toFalconEncodedBytes(falconPublicKey) {
-    if (falconPublicKey.length !== 1025)
-        throw new Error("Expected 1025-byte Falcon-512 public key, got " + falconPublicKey.length);
-
-    // 512 coefficients (16-bit big-endian), skipping the 1-byte header
-    const coeffs = [];
-    for (let i = 0; i < 512; i++) {
-        const offset = 1 + i * 2;
-        coeffs.push((falconPublicKey[offset] << 8) | falconPublicKey[offset + 1]);
-    }
-
-    const packed = nttCompact(coeffs);
-
-    // ABI-encode as uint256[] for PKContract storage
-    const coder = ethers.AbiCoder.defaultAbiCoder();
-    return coder.encode(["uint256[]"], [packed]);
-}
-
 // ─── Main flow ──────────────────────────────────────────────────────────
 
 async function main(mode) {
@@ -46,7 +26,7 @@ async function main(mode) {
         return;
     }
 
-    const accountMode = document.getElementById('accountMode')?.value || 'mldsa_k1';
+    const accountMode = document.getElementById('accountMode')?.value || 'mldsa44_k1';
     const pqAlgo = accountMode.startsWith('falcon') ? 'falcon' : 'mldsa';
 
     let provider, signer, transport;
@@ -389,6 +369,16 @@ export async function deployERC4337Account(
                 error: "Transaction reverted",
                 transactionHash: txHash
             };
+        }
+
+        // The account stores only keccak256 of its post-quantum key material (PostQuantumKeySet
+        // event); every userOp signature must carry that material (the encoded public key).
+        const keySetTopic = ethers.id("PostQuantumKeySet(bytes32,bytes)");
+        const keySetLog = receipt.logs.find(l => l.topics[0] === keySetTopic);
+        if (keySetLog) {
+            const [keyMaterial] = ethers.AbiCoder.defaultAbiCoder().decode(["bytes"], keySetLog.data);
+            console.log("Post-quantum key hash (committed): " + keySetLog.topics[1]);
+            console.log("Post-quantum key material: " + ethers.dataLength(keyMaterial) + " bytes, carried by every signature");
         }
 
         return {
