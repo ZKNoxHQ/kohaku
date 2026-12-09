@@ -21,8 +21,18 @@ function unpackUint128(packed) {
 
 // ─── UserOp creation ────────────────────────────────────────────────────
 
+/**
+ * Verification gas floor per post-quantum scheme: validateUserOp measured in
+ * forge at about 1.1M (ML-DSA-44 + k1) to 1.4M (+ r1) and 4.1M to 4.3M for
+ * Falcon-512, plus headroom. Unused verification gas is refunded by the
+ * EntryPoint, but the floor sets the bundler transaction's gas limit.
+ */
+export function minVerificationGas(pqAlgo = 'mldsa') {
+    return pqAlgo === 'falcon' ? 5_000_000n : 2_000_000n;
+}
+
 export async function createBaseUserOperation(
-    accountAddress, targetAddress, value, callData, provider, bundlerUrl
+    accountAddress, targetAddress, value, callData, provider, bundlerUrl, pqAlgo = 'mldsa'
 ) {
     const account = new ethers.Contract(accountAddress, ACCOUNT_ABI, provider);
 
@@ -58,7 +68,7 @@ export async function createBaseUserOperation(
         nonce,
         initCode: "0x",
         callData: executeCallData,
-        accountGasLimits: packUint128(9_000_000n, 500_000n),
+        accountGasLimits: packUint128(minVerificationGas(pqAlgo), 500_000n),
         preVerificationGas: 1_000_000n,
         gasFees: packUint128(maxPriority, maxFee),
         paymasterAndData: "0x",
@@ -87,7 +97,7 @@ export function userOpToBundlerFormat(userOp) {
 
 // ─── Gas estimation ─────────────────────────────────────────────────────
 
-export async function estimateUserOperationGas(userOp, bundlerUrl) {
+export async function estimateUserOperationGas(userOp, bundlerUrl, pqAlgo = 'mldsa') {
     const userOpForBundler = userOpToBundlerFormat(userOp);
     try {
         const response = await fetch(bundlerUrl, {
@@ -108,7 +118,7 @@ export async function estimateUserOperationGas(userOp, bundlerUrl) {
         let callGasLimit         = BigInt(result.result.callGasLimit);
         let preVerificationGas   = BigInt(result.result.preVerificationGas || userOp.preVerificationGas);
 
-        const MIN_VERIFICATION = 9_000_000n;
+        const MIN_VERIFICATION = minVerificationGas(pqAlgo);
         if (verificationGasLimit < MIN_VERIFICATION) {
             verificationGasLimit = MIN_VERIFICATION;
         }
@@ -125,7 +135,7 @@ export async function estimateUserOperationGas(userOp, bundlerUrl) {
     } catch (e) {
         console.warn("Bundler gas estimation failed, using defaults:", e.message);
         return {
-            verificationGasLimit: 9_000_000n,
+            verificationGasLimit: minVerificationGas(pqAlgo),
             callGasLimit: 500_000n,
             preVerificationGas: 1_000_000n
         };

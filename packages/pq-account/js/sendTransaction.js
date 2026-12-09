@@ -140,14 +140,14 @@ export async function sendERC4337Transaction(
 
         // 1. Create base UserOp
         let userOp = await createBaseUserOperation(
-            accountAddress, targetAddress, value, callData, provider, bundlerUrl
+            accountAddress, targetAddress, value, callData, provider, bundlerUrl, pqAlgo
         );
 
         // 2. Dummy signature for gas estimation
         userOp.signature = getDummySignature(pqAlgo, pqKey);
 
         // 3. Estimate gas
-        const gasEstimates = await estimateUserOperationGas(userOp, bundlerUrl);
+        const gasEstimates = await estimateUserOperationGas(userOp, bundlerUrl, pqAlgo);
 
         // 4. Update gas limits
         userOp = updateUserOpWithGasEstimates(userOp, gasEstimates);
