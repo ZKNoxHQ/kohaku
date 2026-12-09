@@ -304,14 +304,15 @@ export async function deployERC4337Account(
         }
         const feeData = await provider.getFeeData();
 
+        // Tip floor of 1,000,000 wei; the fee cap is rebuilt on top of the tip (the
+        // provider's maxFeePerGas is 2 * baseFee + its own tip estimate, which on
+        // Sepolia's near-zero base fee can be below our floor, and a tip above the
+        // cap is rejected by the signer: "priorityFee cannot be more than maxFee").
         const minTip = 1_000_000n;
-        const maxPriority = feeData.maxPriorityFeePerGas > minTip
+        const maxPriority = (feeData.maxPriorityFeePerGas ?? 0n) > minTip
             ? feeData.maxPriorityFeePerGas
             : minTip;
-
-        const maxFee = feeData.maxFeePerGas
-            ? feeData.maxFeePerGas * 2n
-            : maxPriority * 2n;
+        const maxFee = (feeData.maxFeePerGas ?? 0n) * 2n + maxPriority;
 
         console.log("Confirm the transaction in your wallet…");
 
