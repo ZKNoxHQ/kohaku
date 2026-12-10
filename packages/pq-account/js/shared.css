@@ -1,42 +1,84 @@
 /* ── Reset & Base ── */
 *, *::before, *::after { box-sizing: border-box; }
 
+:root {
+    --ink: #0f172a;
+    --accent: #4f46e5;
+    --accent-2: #7c3aed;
+    --line: #e2e5ea;
+    --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04), 0 10px 30px -18px rgba(15, 23, 42, 0.18);
+}
+
+html { background: #f6f7fb; }
+
 body {
     font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
     max-width: 960px;
     margin: 0 auto;
-    padding: 32px 24px;
-    background: #f8f9fb;
+    padding: 32px 24px 48px;
+    background:
+        radial-gradient(900px 360px at 50% -120px, rgba(99, 102, 241, 0.10), transparent 70%),
+        #f6f7fb;
+    background-attachment: scroll;
     color: #1a1a2e;
     line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    min-height: 100vh;
 }
 
 /* ── Brand header, above the top bar ── */
 .brand {
     display: flex;
-    align-items: baseline;
+    align-items: center;
     gap: 12px;
-    margin: 0 4px 12px;
+    margin: 4px 4px 16px;
 }
 
 .brand .brand-name {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
     font-size: 20px;
     font-weight: 800;
     letter-spacing: 0.14em;
     text-transform: uppercase;
-    color: #0f172a;
+    color: var(--ink);
+}
+
+.brand .brand-logo {
+    display: inline-flex;
+    line-height: 0;
+}
+
+.brand .brand-logo img {
+    height: 34px;
+    width: auto;
 }
 
 .brand .brand-net {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
     font-size: 11px;
     font-weight: 600;
     letter-spacing: 0.08em;
     text-transform: uppercase;
-    color: #64748b;
-    padding: 2px 9px;
-    border: 1px solid #e2e5ea;
+    color: #475569;
+    padding: 3px 10px;
+    border: 1px solid var(--line);
     border-radius: 999px;
     background: #fff;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+}
+
+/* live dot */
+.brand .brand-net::before {
+    content: '';
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: #22c55e;
+    box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.18);
 }
 
 /* ── Footer ── */
@@ -57,7 +99,9 @@ body {
     font-weight: 600;
 }
 
-.site-footer a:hover { color: #0f172a; }
+.site-footer a:hover { color: var(--ink); }
+
+.site-footer span { color: #cbd5e1; }
 
 /* ── Documentation page ── */
 .doc p, .doc li { font-size: 14px; color: #334155; }
@@ -82,12 +126,16 @@ body {
     padding: 12px 14px;
     font-family: 'SF Mono', 'Cascadia Code', 'Fira Code', 'Consolas', monospace;
     font-size: 12.5px;
-    line-height: 1.5;
+    line-height: 1.55;
+    color: #1e293b;
     background: #f1f5f9;
+    border: 1px solid #e2e8f0;
+    border-left: 3px solid var(--accent);
     border-radius: 8px;
     overflow-x: auto;
 }
-.doc a { color: #4f46e5; }
+.doc a { color: var(--accent); text-decoration: none; border-bottom: 1px solid rgba(79, 70, 229, 0.3); }
+.doc a:hover { border-bottom-color: var(--accent); }
 
 .contracts-table {
     width: 100%;
@@ -108,7 +156,8 @@ body {
     text-transform: uppercase;
     letter-spacing: 0.03em;
 }
-.contracts-table a { color: #4f46e5; text-decoration: none; }
+.contracts-table tbody tr:hover td { background: #f8fafc; }
+.contracts-table a { color: var(--accent); text-decoration: none; }
 .contracts-table a:hover { text-decoration: underline; }
 .contracts-table td:last-child { word-break: break-all; }
 
@@ -117,11 +166,12 @@ body {
     display: flex;
     align-items: center;
     gap: 6px;
-    margin-bottom: 28px;
+    margin-bottom: 24px;
     background: #fff;
     padding: 6px;
     border-radius: 12px;
-    border: 1px solid #e2e5ea;
+    border: 1px solid var(--line);
+    box-shadow: var(--shadow-card);
 }
 
 .top-bar nav {
@@ -146,8 +196,9 @@ body {
 }
 
 .top-bar nav a.active {
-    background: #0f172a;
+    background: var(--ink);
     color: #fff;
+    box-shadow: 0 2px 8px -2px rgba(15, 23, 42, 0.45);
 }
 
 .top-bar .bar-config {
@@ -245,15 +296,35 @@ body {
     padding: 28px;
     border-radius: 14px;
     margin-bottom: 20px;
-    border: 1px solid #e2e5ea;
+    border: 1px solid var(--line);
+    box-shadow: var(--shadow-card);
 }
 
 .config-section h2 {
+    display: flex;
+    align-items: center;
+    gap: 10px;
     margin: 0 0 20px;
-    color: #0f172a;
+    color: var(--ink);
     font-size: 16px;
     font-weight: 700;
     letter-spacing: -0.01em;
+}
+
+/* several sections in one card: space them out */
+.config-section h2:not(:first-child) {
+    margin-top: 36px;
+    padding-top: 28px;
+    border-top: 1px solid #eef1f5;
+}
+
+/* small accent bar before section titles */
+.config-section h2::before {
+    content: '';
+    width: 4px;
+    height: 16px;
+    border-radius: 2px;
+    background: linear-gradient(180deg, var(--accent), var(--accent-2));
 }
 
 /* ── Collapsible config ── */
@@ -324,6 +395,15 @@ details.config-section > :last-child {
     transition: border-color 0.15s, box-shadow 0.15s;
 }
 
+.input-group input:hover,
+.input-group select:hover {
+    border-color: #b6bcc8;
+}
+
+.input-group input::placeholder {
+    color: #a3adbd;
+}
+
 .input-group input:focus,
 .input-group select:focus {
     outline: none;
@@ -377,7 +457,7 @@ details.config-section > :last-child {
 }
 
 button {
-    background: #4f46e5;
+    background: linear-gradient(180deg, #5b54f0, var(--accent));
     color: #fff;
     padding: 12px 32px;
     font-size: 14px;
@@ -385,13 +465,19 @@ button {
     border: none;
     border-radius: 10px;
     cursor: pointer;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 1px 2px rgba(15, 23, 42, 0.12);
     transition: all 0.15s ease;
 }
 
 button:hover {
-    background: #4338ca;
+    background: linear-gradient(180deg, #4f46e5, #4338ca);
     transform: translateY(-1px);
-    box-shadow: 0 4px 12px rgba(79, 70, 229, 0.3);
+    box-shadow: 0 6px 16px -4px rgba(79, 70, 229, 0.45);
+}
+
+button:focus-visible {
+    outline: none;
+    box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.35);
 }
 
 button:active {
@@ -609,9 +695,15 @@ button:disabled {
     word-break: break-all;
     background: #f0fdf4;
     color: #166534;
+    border-left: 3px solid #22c55e;
+}
+
+.status-line + .status-line {
+    margin-top: 4px;
 }
 
 .status-line.error {
     background: #fef2f2;
     color: #991b1b;
+    border-left-color: #ef4444;
 }

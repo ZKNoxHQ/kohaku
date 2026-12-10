@@ -5,25 +5,15 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Send ERC4337 Transaction</title>
     <link rel="stylesheet" href="shared.css">
+    <script type="module" src="./site.js"></script>
 </head>
 <body>
-    <header class="brand">
-        <span class="brand-name">ZKNOX Bunker Mode</span>
-        <span class="brand-net">Sepolia</span>
-    </header>
-
-    <div class="top-bar">
-        <nav>
-            <a href="create-account.html">Create Account</a>
-            <a href="send-tx.html" class="active">Send Transaction</a>
-        </nav>
-        <div class="bar-config">
-            <label>Mode</label>
-            <select id="pqAlgo">
-                <option value="mldsa">ML-DSA-44 + K1</option>
-                <option value="falcon">Falcon-512 + K1</option>
-            </select>
-        </div>
+    <div class="bar-config">
+        <label>Mode</label>
+        <select id="pqAlgo">
+            <option value="mldsa">ML-DSA-44 + K1</option>
+            <option value="falcon">Falcon-512 + K1</option>
+        </select>
     </div>
 
     <input type="hidden" id="rpcUrl" value="https://ethereum-sepolia-rpc.publicnode.com">
@@ -48,9 +38,7 @@
                 <small>0x for a plain transfer</small>
             </div>
         </div>
-    </div>
 
-    <div class="config-section">
         <h2>Signing Keys</h2>
 
         <div class="mode-toggle">
@@ -87,11 +75,6 @@
 
     <div id="output"></div>
 
-    <footer class="site-footer">
-        <a href="docs.html">Documentation</a>
-        <span>&middot;</span>
-        <a href="https://zknox.com" target="_blank" rel="noopener">ZKNOX</a>
-    </footer>
 
     <!-- Mode toggle + PQ algo wiring (Sepolia only) -->
     <script>
