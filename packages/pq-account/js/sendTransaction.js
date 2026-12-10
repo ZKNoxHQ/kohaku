@@ -207,6 +207,9 @@ export async function sendERC4337Transaction(
 
 // ─── UI Setup ───────────────────────────────────────────────────────────
 
+/** Bundler key for the public Sepolia demo (was a field in the top bar). */
+const PIMLICO_API_KEY = 'pim_i3rJWDhHAhvqmPgaA3DsUo';
+
 function setup() {
     const sendBtn       = document.getElementById('sendTx');
     const sendLedgerBtn = document.getElementById('sendTxLedger');
@@ -261,7 +264,6 @@ function setup() {
                 preQuantumSeed = derived.preQuantumSeed;
                 postQuantumSeed = derived.postQuantumSeed;
             }
-            const pimlicoApiKey   = document.getElementById('pimlicoApiKey').value.trim();
             let   targetAddress   = document.getElementById('targetAddress').value.trim();
             const valueEth        = document.getElementById('value').value.trim();
 
@@ -281,7 +283,7 @@ function setup() {
             }
             const callData        = document.getElementById('callData').value.trim();
 
-            const bundlerUrl ='https://api.pimlico.io/v2/' + network.chainId + '/rpc?apikey=' + pimlicoApiKey;
+            const bundlerUrl = 'https://api.pimlico.io/v2/' + network.chainId + '/rpc?apikey=' + PIMLICO_API_KEY;
 
             await sendERC4337Transaction(
                 targetAddress, ethers.parseEther(valueEth), callData,

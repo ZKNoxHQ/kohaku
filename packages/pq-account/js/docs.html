@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Documentation</title>
+    <link rel="stylesheet" href="shared.css">
+</head>
+<body>
+    <header class="brand">
+        <span class="brand-name">ZKNOX Bunker Mode</span>
+        <span class="brand-net">Sepolia</span>
+    </header>
+
+    <div class="top-bar">
+        <nav>
+            <a href="create-account.html">Create Account</a>
+            <a href="send-tx.html">Send Transaction</a>
+        </nav>
+    </div>
+
+    <div class="config-section doc">
+        <h2>What this is</h2>
+        <p>
+            A smart account (ERC-4337) that needs <strong>two signatures</strong> on every
+            operation: a classical ECDSA one on secp256k1, and a post-quantum one, either
+            ML-DSA-44 (FIPS 204) or Falcon-512. Both keys come from one BIP-39 mnemonic, in
+            the browser or on a hardware wallet. The account is deployed on Sepolia through a
+            factory, and operations go through the canonical EntryPoint v0.7 via the Pimlico
+            bundler.
+        </p>
+        <p>
+            Nothing is stored server side. The page is static: the mnemonic never leaves the
+            browser, the RPC and the bundler only ever see public keys and signed operations.
+        </p>
+    </div>
+
+    <div class="config-section doc">
+        <h2>How the keys are computed</h2>
+
+        <h3>1. From the mnemonic to two seeds (PQ-SLIP)</h3>
+        <p>
+            The mnemonic is turned into the 64-byte BIP-39 seed (empty passphrase). From there:
+        </p>
+        <ul>
+            <li>
+                <strong>ECDSA key.</strong> Standard BIP-32 derivation at
+                <code>m/44'/60'/0'/0/0</code>, the same path as MetaMask, Rabby or a hardware
+                wallet. Its address is <code>keccak256(pubkey)[12:]</code>, the usual Ethereum
+                address, and it is the <em>pre-quantum public key</em> the account stores.
+            </li>
+            <li>
+                <strong>Post-quantum seed.</strong> A SLIP-0010 style chain, keyed by the
+                algorithm name so the two schemes never share a seed:
+                <pre>I          = HMAC-SHA512(key = "ML-DSA-44 seed" | "Falcon512 seed", msg = BIP-39 seed)
+key, chain = I[0:32], I[32:64]
+for index in 44', 60', 0', 0', 0':          # every step hardened
+    I          = HMAC-SHA512(key = chain, msg = 0x00 || key || index)
+    key, chain = I[0:32], I[32:64]
+PQ seed    = key                             # 32 bytes</pre>
+                The path components are all hardened because the hardware firmware derives in
+                SLIP-0010 ed25519 mode, which only allows hardened steps. The software path
+                does the same, so a mnemonic gives the same keys in both modes.
+            </li>
+        </ul>
+
+        <h3>2. From the seed to the post-quantum key pair</h3>
+        <ul>
+            <li>
+                <strong>ML-DSA-44.</strong> The 32-byte seed is the FIPS 204 key generation
+                seed ξ. The public key is 1,312 bytes. The client expands it once into the form
+                the on-chain verifier reads directly, 21,216 bytes: the matrix Â (16
+                polynomials) and NTT(t1 · 2<sup>d</sup>) (4 polynomials), each packed as 32 words
+                behind a length word, then the 64-byte key hash <code>tr</code>. Signatures are
+                2,420 bytes.
+            </li>
+            <li>
+                <strong>Falcon-512.</strong> The seed drives the reference key generation
+                (ETHFALCON, compiled to WebAssembly). The public key is 512 coefficients, sent
+                to the chain compacted 16 per 32-byte word, 1,024 bytes. A signature is the
+                40-byte salt followed by the compacted s2 polynomial, 1,064 bytes.
+            </li>
+        </ul>
+
+        <h3>3. On a hardware wallet</h3>
+        <p>
+            In hardware mode the mnemonic is the device's own. The ECDSA key is the standard
+            one at <code>m/44'/60'/0'/0/0</code>. The ML-DSA-44 seed is derived on the device
+            with the same construction as above, personalisation "ML-DSA-44 seed", path forced
+            hardened. Only public keys and signatures leave the device. Falcon-512 is software
+            only for now.
+        </p>
+    </div>
+
+    <div class="config-section doc">
+        <h2>The account</h2>
+        <p>
+            <strong>Address.</strong> The factory deploys with CREATE2, so the account address
+            is a pure function of the two public keys: <code>getAddress(ecdsaAddress,
+            pqKeyMaterial)</code>. The send page recomputes it from your keys rather than
+            asking for it.
+        </p>
+        <p>
+            <strong>What it stores.</strong> The 20-byte ECDSA address, the address of each
+            verifier, and only <code>keccak256</code> of the post-quantum key material. The key
+            itself is not stored: it is emitted once at creation
+            (<code>PostQuantumKeySet</code>) and carried inside every signature. This keeps
+            account creation to a 32-byte commitment and lets the verifier read the key from
+            calldata.
+        </p>
+    </div>
+
+    <div class="config-section doc">
+        <h2>How an operation is signed</h2>
+        <ol>
+            <li>
+                The user operation is built for EntryPoint v0.7 and its hash is computed as
+                the EntryPoint does: <code>keccak256(abi.encode(keccak256(packedUserOp),
+                entryPoint, chainId))</code>.
+            </li>
+            <li>
+                Both keys sign that 32-byte hash: ECDSA over the raw hash (no EIP-191 prefix),
+                ML-DSA-44 with an empty context, or Falcon-512.
+            </li>
+            <li>
+                The signature field is
+                <code>abi.encode(ecdsaSignature, pqKeyMaterial, pqSignature)</code>.
+            </li>
+            <li>
+                On chain, <code>validateUserOp</code> checks <code>keccak256(pqKeyMaterial)</code>
+                against the commitment, then calls the ECDSA verifier and the post-quantum
+                verifier. Both must accept.
+            </li>
+        </ol>
+        <p>
+            Verification costs about 1.1M gas with ML-DSA-44 and about 4M with Falcon-512,
+            whose verifier runs entirely in Solidity. Unused verification gas is refunded by
+            the EntryPoint.
+        </p>
+    </div>
+
+    <div class="config-section doc">
+        <h2>Contracts on Sepolia</h2>
+        <p>The addresses below are read from the same deployment file the two other pages use.</p>
+        <table class="contracts-table">
+            <thead>
+                <tr><th>Role</th><th>Contract</th><th>Address</th></tr>
+            </thead>
+            <tbody id="contracts-body">
+                <tr><td colspan="3">Loading…</td></tr>
+            </tbody>
+        </table>
+        <p>
+            Sources: <a href="https://github.com/ZKNoxHQ/ETHDILITHIUM" target="_blank" rel="noopener">ETHDILITHIUM</a>
+            (ML-DSA verifier, <code>for-audit</code> branch),
+            <a href="https://github.com/ZKNoxHQ/ETHFALCON" target="_blank" rel="noopener">ETHFALCON</a>
+            (Falcon verifier and signer),
+            <a href="https://github.com/eth-infinitism/account-abstraction" target="_blank" rel="noopener">account-abstraction</a>
+            (EntryPoint v0.7).
+        </p>
+    </div>
+
+    <footer class="site-footer">
+        <a href="docs.html">Documentation</a>
+        <span>&middot;</span>
+        <a href="https://zknox.com" target="_blank" rel="noopener">ZKNOX</a>
+    </footer>
+
+    <script type="module">
+    import deployments from './deployments/deployments.json' assert { type: 'json' };
+
+    const ENTRY_POINT = '0x0000000071727De22E5E9d8BAf0edAc6f37da032';
+    const ETHERSCAN   = 'https://sepolia.etherscan.io/address/';
+
+    // The contracts the create and send pages talk to, in reading order.
+    const ROWS = [
+        { role: 'EntryPoint v0.7',          name: 'EntryPoint',              address: ENTRY_POINT },
+        { role: 'Factory, ML-DSA-44 + K1',  name: 'ZKNOX_AccountFactory',    key: ['accounts',  'mldsa44_k1'] },
+        { role: 'Factory, Falcon-512 + K1', name: 'ZKNOX_AccountFactory',    key: ['accounts',  'falcon_k1'] },
+        { role: 'ECDSA verifier (K1)',      name: 'ECDSAk1Verifier',         key: ['verifiers', 'ecdsa_k1'] },
+        { role: 'ML-DSA-44 verifier',       name: 'ZKNOX_dilithium44',       key: ['verifiers', 'mldsa44'] },
+        { role: 'Keccak-f[1600] helper',    name: 'f1600 (raw bytecode)',    key: ['verifiers', 'f1600'] },
+        { role: 'Falcon-512 verifier',      name: 'ZKNOX_falcon',            key: ['verifiers', 'falcon'] },
+    ];
+
+    const net  = deployments.sepolia || {};
+    const body = document.getElementById('contracts-body');
+    body.innerHTML = '';
+
+    for (const row of ROWS) {
+        const address = row.address || net[row.key[0]]?.[row.key[1]]?.address;
+        if (!address) continue;
+        const tr = document.createElement('tr');
+        tr.innerHTML =
+            '<td>' + row.role + '</td>' +
+            '<td><code>' + row.name + '</code></td>' +
+            '<td><a href="' + ETHERSCAN + address + '" target="_blank" rel="noopener"><code>' + address + '</code></a></td>';
+        body.appendChild(tr);
+    }
+    </script>
+</body>
+</html>

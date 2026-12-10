@@ -11,6 +11,107 @@ body {
     line-height: 1.5;
 }
 
+/* ── Brand header, above the top bar ── */
+.brand {
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+    margin: 0 4px 12px;
+}
+
+.brand .brand-name {
+    font-size: 20px;
+    font-weight: 800;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: #0f172a;
+}
+
+.brand .brand-net {
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: #64748b;
+    padding: 2px 9px;
+    border: 1px solid #e2e5ea;
+    border-radius: 999px;
+    background: #fff;
+}
+
+/* ── Footer ── */
+.site-footer {
+    display: flex;
+    justify-content: center;
+    gap: 10px;
+    margin-top: 32px;
+    padding-top: 16px;
+    border-top: 1px solid #e2e5ea;
+    font-size: 12px;
+    color: #94a3b8;
+}
+
+.site-footer a {
+    color: #64748b;
+    text-decoration: none;
+    font-weight: 600;
+}
+
+.site-footer a:hover { color: #0f172a; }
+
+/* ── Documentation page ── */
+.doc p, .doc li { font-size: 14px; color: #334155; }
+.doc p  { margin: 0 0 12px; }
+.doc ul, .doc ol { margin: 0 0 12px; padding-left: 22px; }
+.doc li { margin-bottom: 8px; }
+.doc h3 {
+    margin: 20px 0 8px;
+    font-size: 14px;
+    font-weight: 700;
+    color: #0f172a;
+}
+.doc code, .contracts-table code {
+    font-family: 'SF Mono', 'Cascadia Code', 'Fira Code', 'Consolas', monospace;
+    font-size: 12.5px;
+    background: #f1f5f9;
+    padding: 1px 5px;
+    border-radius: 4px;
+}
+.doc pre {
+    margin: 8px 0 10px;
+    padding: 12px 14px;
+    font-family: 'SF Mono', 'Cascadia Code', 'Fira Code', 'Consolas', monospace;
+    font-size: 12.5px;
+    line-height: 1.5;
+    background: #f1f5f9;
+    border-radius: 8px;
+    overflow-x: auto;
+}
+.doc a { color: #4f46e5; }
+
+.contracts-table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 4px 0 14px;
+    font-size: 13px;
+}
+.contracts-table th, .contracts-table td {
+    text-align: left;
+    padding: 8px 10px;
+    border-bottom: 1px solid #e2e5ea;
+    vertical-align: top;
+}
+.contracts-table th {
+    font-size: 11px;
+    font-weight: 600;
+    color: #94a3b8;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+}
+.contracts-table a { color: #4f46e5; text-decoration: none; }
+.contracts-table a:hover { text-decoration: underline; }
+.contracts-table td:last-child { word-break: break-all; }
+
 /* ── Top Bar (nav + config) ── */
 .top-bar {
     display: flex;

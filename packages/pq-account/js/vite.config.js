@@ -15,6 +15,7 @@ export default defineConfig({
         'create-account': resolve(__dirname, 'create-account.html'),
         'send-tx': resolve(__dirname, 'send-tx.html'),
         'minimal': resolve(__dirname, 'minimal.html'),
+        'docs': resolve(__dirname, 'docs.html'),
       },
     },
   },

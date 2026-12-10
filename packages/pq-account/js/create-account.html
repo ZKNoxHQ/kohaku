@@ -7,14 +7,17 @@
     <link rel="stylesheet" href="shared.css">
 </head>
 <body>
+    <header class="brand">
+        <span class="brand-name">ZKNOX Bunker Mode</span>
+        <span class="brand-net">Sepolia</span>
+    </header>
+
     <div class="top-bar">
         <nav>
             <a href="create-account.html" class="active">Create Account</a>
             <a href="send-tx.html">Send Transaction</a>
         </nav>
         <div class="bar-config">
-            <label>Network</label>
-            <span class="bar-info" title="The contracts are deployed on Sepolia">Sepolia</span>
             <label>Mode</label>
             <select id="accountMode">
                 <option value="mldsa44_k1">ML-DSA-44 + K1</option>
@@ -91,6 +94,12 @@
     </div>
 
     <div id="output"></div>
+
+    <footer class="site-footer">
+        <a href="docs.html">Documentation</a>
+        <span>&middot;</span>
+        <a href="https://zknox.com" target="_blank" rel="noopener">ZKNOX</a>
+    </footer>
 
     <!-- Mode toggle + accountMode wiring (Sepolia only) -->
     <script>
