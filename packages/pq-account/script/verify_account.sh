@@ -61,8 +61,12 @@ CONSTRUCTOR_ARGS=$(cast abi-encode \
 echo ""
 echo "Verifying $ACCOUNT_ADDRESS..."
 
+# --watch: wait for Etherscan's verdict instead of returning on submission.
+# Every account shares this runtime bytecode, so one verified account makes
+# all the others "Similar Match" on Etherscan.
 forge verify-contract \
     --chain sepolia \
+    --watch \
     --constructor-args $CONSTRUCTOR_ARGS \
     --etherscan-api-key $API_KEY \
     $ACCOUNT_ADDRESS \
