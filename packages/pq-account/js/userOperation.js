@@ -185,8 +185,8 @@ export function getUserOpHash(userOp, entryPointAddress, chainId) {
  * Encode the account's hybrid signature:
  *   abi.encode(preQuantumSig, postQuantumKey, postQuantumSig)
  * The account stores only keccak256 of the post-quantum key material, so every
- * signature carries it: the 21,216-byte expanded ML-DSA-44 key, or the
- * 1,024-byte compacted Falcon-512 key (see the account's PostQuantumKeySet event).
+ * signature carries it: the 21,216-byte expanded ML-DSA-44 key, or the 20-byte
+ * SSTORE2 pointer of the Falcon-512 key (see the account's PostQuantumKeySet event).
  */
 export function encodeHybridSignature(preQuantumSig, postQuantumKey, postQuantumSig) {
     const abi = ethers.AbiCoder.defaultAbiCoder();

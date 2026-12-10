@@ -104,7 +104,7 @@ contract MLDSA44FixedContract is VerifierDeployer {
 
 contract FALCONFixedContract is VerifierDeployer {
     constructor() {
-        saltLabel = "ZKNOX_FALCON_VERIFIER_V0_0_10";
+        saltLabel = "ZKNOX_FALCON_VERIFIER_V0_0_11";
         verifierKey = "falcon";
     }
 

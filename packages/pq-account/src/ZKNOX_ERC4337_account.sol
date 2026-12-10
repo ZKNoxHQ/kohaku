@@ -15,7 +15,7 @@ import {ISigVerifier} from "InterfaceVerifier/IVerifier.sol";
  *         The pre-quantum key is small and stored. The post-quantum key is not:
  *         the account stores only `keccak256` of the key material its verifier
  *         wants (`setKey` output: the 21,216-byte expanded key for ML-DSA-44,
- *         the 1,024-byte packed key for Falcon), and every userOp signature
+ *         the 20-byte SSTORE2 pointer of the key for Falcon), and every userOp signature
  *         carries that key material along with the two signatures,
  *         `abi.encode(preQuantumSig, postQuantumKey, postQuantumSig)`. The key
  *         is checked against the commitment before it is handed to the

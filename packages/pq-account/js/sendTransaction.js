@@ -14,7 +14,7 @@ import {
     ENTRY_POINT_ADDRESS
 } from './userOperation.js';
 import { to_expanded_encoded_bytes } from './utils_mldsa.js';
-import { toFalconEncodedBytes } from './utils_falcon.js';
+import { toFalconEncodedBytes, resolveFalconKeyPointer } from './utils_falcon.js';
 
 import * as softMldsa  from './software-signer/mldsaSigner.js';
 import * as softFalcon from './software-signer/falconSigner.js';
@@ -52,12 +52,38 @@ export function getDummySignature(pqAlgo = 'mldsa', pqKey) {
 }
 
 /**
- * The post-quantum key material the account is committed to (keccak256 in the
- * account, see PostQuantumKeySet): the encoded public key of the PQ signer.
+ * The post-quantum public key as the factory takes it (`setKey` input): the
+ * expanded key for ML-DSA-44, abi.encode(uint256[32]) for Falcon.
  */
-async function getPostQuantumKeyMaterial(pq, pqAlgo) {
+async function getPostQuantumPubKey(pq, pqAlgo) {
     const publicKey = await pq.getPublicKey();
     return pqAlgo === 'falcon' ? toFalconEncodedBytes(publicKey) : to_expanded_encoded_bytes(publicKey);
+}
+
+const ACCOUNT_KEY_ABI = [
+    "function postQuantumPubKeyHash() view returns (bytes32)",
+    "function postQuantumLogicContractAddress() view returns (address)",
+];
+
+/**
+ * The post-quantum key material the account is committed to, what every
+ * signature carries (`setKey` output, see PostQuantumKeySet): the key itself
+ * for ML-DSA-44, the 20-byte SSTORE2 pointer for Falcon. Checked against the
+ * account's commitment either way.
+ */
+async function getPostQuantumKeyMaterial(provider, accountAddress, pqAlgo, postQuantumPubKey) {
+    const account = new ethers.Contract(accountAddress, ACCOUNT_KEY_ABI, provider);
+    const committedHash = await account.postQuantumPubKeyHash();
+
+    let material = postQuantumPubKey;
+    if (pqAlgo === 'falcon') {
+        const verifier = await account.postQuantumLogicContractAddress();
+        material = await resolveFalconKeyPointer(provider, verifier, committedHash);
+    }
+    if (ethers.keccak256(material) !== committedHash) {
+        throw new Error("The account's post-quantum commitment does not match these keys (" + committedHash + ").");
+    }
+    return material;
 }
 
 /** Factory in deployments.json for each pqAlgo (the send page offers the K1 accounts). */
@@ -122,14 +148,15 @@ export async function sendERC4337Transaction(
             await pq.init({ postQuantumSeed });
         }
 
-        // The key material every signature carries (the account only stores its hash)
-        const pqKey = await getPostQuantumKeyMaterial(pq, pqAlgo);
-        console.log("- Post-quantum key material: " + ethers.dataLength(pqKey) + " bytes, hash " + ethers.keccak256(pqKey));
-
-        // The account is a function of the two keys: no need to ask for its address
+        // The account is a function of the two public keys: no need to ask for its address
         const preQuantumPubKey = ethers.getAddress(ecdsa.getAddress());
-        const accountAddress = await deriveAccountAddress(provider, network.chainId, pqAlgo, preQuantumPubKey, pqKey);
+        const postQuantumPubKey = await getPostQuantumPubKey(pq, pqAlgo);
+        const accountAddress = await deriveAccountAddress(provider, network.chainId, pqAlgo, preQuantumPubKey, postQuantumPubKey);
         console.log("Account: " + accountAddress + " (ECDSA " + preQuantumPubKey + ")");
+
+        // The key material every signature carries (the account only stores its hash)
+        const pqKey = await getPostQuantumKeyMaterial(provider, accountAddress, pqAlgo, postQuantumPubKey);
+        console.log("- Post-quantum key material: " + ethers.dataLength(pqKey) + " bytes, hash " + ethers.keccak256(pqKey));
 
         // 1. Create base UserOp
         let userOp = await createBaseUserOperation(

@@ -34,7 +34,7 @@ and the account checks `keccak256(postQuantumKey)` against its commitment before
 
 This is the caller pattern the ML-DSA verifier of ETHDILITHIUM is designed for (`DECISIONS.md`, ADR-007 and ADR-016): `ZKNOX_dilithium44` takes the 21,216-byte expanded key in the calldata of every verification and stores nothing. Storing the key on chain (SSTORE2, as the previous `PKContract` design did) costs about 4.3M gas per account today and about 33M once state creation is repriced (EIP-8037, live on Sepolia since October 2026); carrying it costs about 380k gas of calldata per operation instead.
 
-The post-quantum key material is what the verifier's `setKey` returns for the key given to the factory: the expanded key itself for ML-DSA-44 (`js/utils_mldsa.js`, `to_expanded_encoded_bytes`), the compacted public key for Falcon (`js/utils_falcon.js`). The account emits it in `PostQuantumKeySet(bytes32 keyHash, bytes key)` at creation.
+The post-quantum key material is what the verifier's `setKey` returns for the key given to the factory: the expanded key itself for ML-DSA-44 (`js/utils_mldsa.js`, `to_expanded_encoded_bytes`), and for Falcon the 20-byte address of the SSTORE2 data contract in which `ZKNOX_falcon.setKey` stores the key (given to the factory as `abi.encode(uint256[32])`, `js/utils_falcon.js`). The account emits it in `PostQuantumKeySet(bytes32 keyHash, bytes key)` at creation. The Falcon pointer is a CREATE address of the verifier, so the web app recovers it by walking the verifier's nonces until `keccak256` matches the account's commitment (`resolveFalconKeyPointer`), with no event query.
 
 A userOp signature is about 23.8 kB for ML-DSA-44. This is far below the 128 kB mempool limit but may hit bundler policies; the relayed paths are not concerned.
 

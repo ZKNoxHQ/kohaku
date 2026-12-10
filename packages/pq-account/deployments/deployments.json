@@ -8,9 +8,9 @@
         "saltLabel": "ZKNOX_MLDSA_VERIFIER_V0_0_11"
       },
       "falcon": {
-        "address": "0x199B8Db1702A6D84eB0a52F7303f5b3f0e3b34Bb",
-        "salt": "0x4e2b5a7feab065e1b2cf754aa0936ea1607824e1c0e3ccb2290cfeb3b24012d2",
-        "saltLabel": "ZKNOX_FALCON_VERIFIER_V0_0_10"
+        "address": "0xDB125431cF7878183Bb0CDba0b4c986b7A813810",
+        "salt": "0x386fb300ce0e30a7f93c4c4ae8af362543a00a66352869598ca2a7551ac9dc14",
+        "saltLabel": "ZKNOX_FALCON_VERIFIER_V0_0_11"
       },
       "ecdsa_k1": {
         "address": "0xCE4a6283fCf156B61170D438CC89bA0e96693043",
@@ -49,18 +49,18 @@
         "saltLabel": "ZKNOX_MLDSA_R1_FACTORY_V0_0_2"
       },
       "falcon_k1": {
-        "address": "0xa0B88FFCfA5Ff7da0e8701907496a2f76BC72A1f",
+        "address": "0xdf0B2452e41f566C1FD395dd74b267Ae7517F404",
         "postQuantum": "falcon",
         "preQuantum": "ecdsa_k1",
-        "salt": "0x6bf4533d6cd1f13d2d77fb5e733e1f3668db4f587aaa62ed016a0e8946189a23",
-        "saltLabel": "ZKNOX_FALCON_K1_FACTORY_V0_0_9"
+        "salt": "0x436cf8d98a8af23c530d094af3b0c4175d93897a4582fea646b1536803be8b97",
+        "saltLabel": "ZKNOX_FALCON_K1_FACTORY_V0_0_10"
       },
       "falcon_r1": {
-        "address": "0x62D63DC3bA6dA2D53FDc5d58aB0efbFF91859599",
+        "address": "0x36f3a1c32048e1762f90BDdcC0a802126b2060b1",
         "postQuantum": "falcon",
         "preQuantum": "ecdsa_r1",
-        "salt": "0x001b0303d1fcf194d7e4b87c5029b3edac2491dee8da8fd4e67adcd041f66863",
-        "saltLabel": "ZKNOX_FALCON_R1_FACTORY_V0_0_5"
+        "salt": "0x403645d78fc87912b48e3545b5870ac0ddf084e8fdfe560f8ef011229e2154b1",
+        "saltLabel": "ZKNOX_FALCON_R1_FACTORY_V0_0_6"
       },
       "mldsa44_k1": {
         "address": "0x45e2Ff9e4F4767932C58dAc1d4f4e0CD11903055",

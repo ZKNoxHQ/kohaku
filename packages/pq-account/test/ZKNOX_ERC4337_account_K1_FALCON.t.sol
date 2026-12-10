@@ -12,8 +12,8 @@ import {Strings} from "openzeppelin-contracts/contracts/utils/Strings.sol";
 
 import {ZKNOX_ERC4337_account} from "../src/ZKNOX_ERC4337_account.sol";
 
-import {PythonSigner} from "ETHFALCON/src/ZKNOX_PythonSigner.sol";
-import {_packUint256Array, _packSignature} from "ETHFALCON/src/ZKNOX_common.sol";
+import {PythonSigner} from "ETHFALCON/test/ZKNOX_PythonSigner.sol";
+import {_packSignature} from "ETHFALCON/src/ZKNOX_common.sol";
 import {Constants} from "./Constants.sol";
 
 import {ZKNOX_falcon} from "ETHFALCON/src/ZKNOX_falcon.sol";
@@ -30,7 +30,7 @@ contract TestERC4337_Account is Test {
 
     address public owner;
     // the post-quantum key material the account is committed to and every signature carries:
-    // whatever `ZKNOX_falcon.setKey` returned (the 1024-byte packed key here), read from the creation event
+    // whatever `ZKNOX_falcon.setKey` returned (the 20-byte SSTORE2 pointer of the key), read from the creation event
     bytes postQuantumKey;
 
     PythonSigner pythonSigner = new PythonSigner();
@@ -46,7 +46,12 @@ contract TestERC4337_Account is Test {
         // Signing a nonce to get access to pubkey
         string memory seedStr = Constants.SEED_POSTQUANTUM_STR;
         (uint256[32] memory pkCompact,,) = pythonSigner.sign("lib/ETHFALCON/pythonref", "0xabcd", "NIST", seedStr);
-        bytes memory postQuantumPubKey = _packUint256Array(pkCompact);
+        // `setKey` takes abi.encode(uint256[] ntth), ntth.length == 32 (1,088 bytes)
+        uint256[] memory ntth = new uint256[](32);
+        for (uint256 i = 0; i < 32; i++) {
+            ntth[i] = pkCompact[i];
+        }
+        bytes memory postQuantumPubKey = abi.encode(ntth);
 
         // Deploy the Smart Account, and read the key material it committed to
         vm.recordLogs();
@@ -54,7 +59,7 @@ contract TestERC4337_Account is Test {
             entryPoint, preQuantumPubKey, postQuantumPubKey, preQuantumLogicAddress, postQuantumLogicAddress
         );
         postQuantumKey = _postQuantumKeyFromLogs(vm.getRecordedLogs());
-        assertEq(keccak256(postQuantumKey), keccak256(postQuantumPubKey), "Falcon setKey returns the key itself");
+        assertEq(postQuantumKey.length, 20, "Falcon setKey returns the pointer of the stored key");
         assertEq(account.postQuantumPubKeyHash(), keccak256(postQuantumKey), "account commits to the key");
 
         // Deploy TestTarget
@@ -128,7 +133,7 @@ contract TestERC4337_Account is Test {
         bytes memory signature = _sign(userOpHash);
         (bytes memory preQuantumSig,, bytes memory postQuantumSig) = abi.decode(signature, (bytes, bytes, bytes));
         bytes memory otherKey = bytes.concat(postQuantumKey);
-        otherKey[100] ^= 0x01;
+        otherKey[10] ^= 0x01;
         userOp.signature = abi.encode(preQuantumSig, otherKey, postQuantumSig);
 
         vm.prank(address(entryPoint));

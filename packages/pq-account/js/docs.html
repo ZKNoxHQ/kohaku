@@ -64,8 +64,11 @@ PQ seed    = key                             # 32 bytes</pre>
             <li>
                 <strong>Falcon-512.</strong> The seed drives the reference key generation
                 (ETHFALCON, compiled to WebAssembly). The public key is 512 coefficients, sent
-                to the chain compacted 16 per 32-byte word, 1,024 bytes. A signature is the
-                40-byte salt followed by the compacted s2 polynomial, 1,064 bytes.
+                to the factory compacted 16 per 32-byte word as <code>abi.encode(uint256[32])</code>,
+                1,088 bytes. The verifier stores it once in an SSTORE2 data contract and the
+                account commits to that contract's 20-byte address, which is what each
+                signature carries. A signature is the 40-byte salt followed by the compacted
+                s2 polynomial, 1,064 bytes.
             </li>
         </ul>
 
@@ -82,8 +85,9 @@ PQ seed    = key                             # 32 bytes</pre>
         <p>
             <strong>Address.</strong> The factory deploys with CREATE2, so the account address
             is a pure function of the two public keys: <code>getAddress(ecdsaAddress,
-            pqKeyMaterial)</code>. The send page recomputes it from your keys rather than
-            asking for it.
+            pqPublicKey)</code>. The send page recomputes it from your keys rather than
+            asking for it, and recovers the Falcon key pointer from the verifier's CREATE
+            nonces, matching the account's commitment.
         </p>
         <p>
             <strong>What it stores.</strong> The 20-byte ECDSA address, the address of each
