@@ -104,7 +104,7 @@ async function deriveAccountAddress(provider, chainId, pqAlgo, preQuantumPubKey,
 export async function sendERC4337Transaction(
     targetAddress, value, callData,
     preQuantumSeed, signingMode, postQuantumSeed,
-    provider, bundlerUrl, pqAlgo = 'mldsa', onAccountAddress = null
+    provider, bundlerUrl, pqAlgo = 'mldsa'
 ) {
     const { pq, ecdsa } = getSigners(signingMode, pqAlgo);
 
@@ -130,7 +130,6 @@ export async function sendERC4337Transaction(
         const preQuantumPubKey = ethers.getAddress(ecdsa.getAddress());
         const accountAddress = await deriveAccountAddress(provider, network.chainId, pqAlgo, preQuantumPubKey, pqKey);
         console.log("Account: " + accountAddress + " (ECDSA " + preQuantumPubKey + ")");
-        if (onAccountAddress) onAccountAddress(accountAddress);
 
         // 1. Create base UserOp
         let userOp = await createBaseUserOperation(
@@ -263,8 +262,6 @@ function setup() {
                 postQuantumSeed = derived.postQuantumSeed;
             }
             const pimlicoApiKey   = document.getElementById('pimlicoApiKey').value.trim();
-            const accountField    = document.getElementById('accountAddress');
-            if (accountField) accountField.value = '';
             let   targetAddress   = document.getElementById('targetAddress').value.trim();
             const valueEth        = document.getElementById('value').value.trim();
 
@@ -289,8 +286,7 @@ function setup() {
             await sendERC4337Transaction(
                 targetAddress, ethers.parseEther(valueEth), callData,
                 preQuantumSeed, mode, postQuantumSeed,
-                provider, bundlerUrl, pqAlgo,
-                (address) => { if (accountField) accountField.value = address; }
+                provider, bundlerUrl, pqAlgo
             );
         } catch (error) {
             console.error('Error: ' + error.message);

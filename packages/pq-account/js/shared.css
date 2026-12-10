@@ -251,6 +251,24 @@ details.config-section > :last-child {
     .twocols { flex-direction: column; gap: 0; }
 }
 
+/* One row: destination (wide enough for a 42-char address in the 13px mono
+   font, ~360px), a short value, and the call data taking what is left. */
+.threecols {
+    display: flex;
+    gap: 16px;
+}
+
+.threecols .col-address  { flex: 0 1 380px; min-width: 380px; }
+.threecols .col-value    { flex: 0 0 120px; }
+.threecols .col-calldata { flex: 1 1 160px; min-width: 160px; }
+
+@media (max-width: 760px) {
+    .threecols { flex-wrap: wrap; }
+    .threecols .col-address  { flex: 1 1 100%; min-width: 0; }
+    .threecols .col-value    { flex: 0 0 120px; }
+    .threecols .col-calldata { flex: 1 1 160px; }
+}
+
 /* ── Buttons ── */
 .button-container {
     text-align: center;

@@ -30,28 +30,21 @@
     <div class="config-section">
         <h2>Transaction Details</h2>
 
-        <div class="twocols">
-            <div class="input-group">
-                <label>Your ERC4337 Account Address</label>
-                <input type="text" id="accountAddress" readonly placeholder="derived from your keys when signing">
-                <small>Computed from your two public keys by the factory, no need to type it</small>
-            </div>
-            <div class="input-group">
+        <div class="threecols">
+            <div class="input-group col-address">
                 <label>To Address</label>
                 <input type="text" id="targetAddress" value="zknox.eth">
+                <small>Address or ENS name. Your account address is derived from your keys</small>
             </div>
-        </div>
-
-        <div class="twocols">
-            <div class="input-group">
+            <div class="input-group col-value">
                 <label>Value (ETH)</label>
                 <input type="text" id="value" value="0.0001">
-                <small>Amount of ETH to send</small>
+                <small>Amount to send</small>
             </div>
-            <div class="input-group">
+            <div class="input-group col-calldata">
                 <label>Call Data</label>
                 <input type="text" id="callData" value="0x">
-                <small>Leave as 0x for simple ETH transfer</small>
+                <small>0x for a plain transfer</small>
             </div>
         </div>
     </div>
