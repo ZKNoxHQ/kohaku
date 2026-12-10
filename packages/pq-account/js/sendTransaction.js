@@ -62,7 +62,7 @@ async function getPostQuantumKeyMaterial(pq, pqAlgo) {
 
 /**
  * Storage slot of `postQuantumLogicContractAddress` in ZKNOX_ERC4337_account
- * (0 _entryPoint, 1 preQuantumPubKey, 2 postQuantumPubKey,
+ * (0 _entryPoint, 1 preQuantumPubKey, 2 postQuantumPubKeyHash,
  *  3 preQuantumLogicContractAddress, 4 postQuantumLogicContractAddress).
  */
 const PQ_VERIFIER_SLOT = 4;
