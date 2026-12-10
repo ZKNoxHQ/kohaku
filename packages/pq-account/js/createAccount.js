@@ -44,7 +44,7 @@ async function main(mode) {
             provider = new ethers.JsonRpcProvider(rpcUrl);
             await provider.getNetwork();
 
-            console.log("Connecting to Ledger…");
+            console.log("Connecting to the hardware wallet…");
             transport = await openTransport();
             signer = new LedgerEthSigner(transport, provider);
             await signer.getAddress();
@@ -92,7 +92,7 @@ async function main(mode) {
             // is still derived on-device from "m/44'/60'/0'/0/0" via SLIP-0010
             // with personalization "ML-DSA-44 seed" (byte-identical to pqslip.js).
             pqPublicKey = await getMldsaPublicKey(transport, "m/44'/60'/0'/0/0");
-            console.log("Ledger PQ pubkey (first 32): " + Array.from(pqPublicKey.slice(0, 32)).map(b => b.toString(16).padStart(2, '0')).join(''));
+            console.log("Hardware PQ pubkey (first 32): " + Array.from(pqPublicKey.slice(0, 32)).map(b => b.toString(16).padStart(2, '0')).join(''));
         } else {
             const mnemonic = document.getElementById('mnemonic').value.trim();
             if (!mnemonic) {
@@ -177,7 +177,7 @@ function setup() {
         });
     }
 
-    // Disable Ledger button when Falcon is selected
+    // Disable the hardware button when Falcon is selected
     const accountModeSelect = document.getElementById('accountMode');
     if (accountModeSelect && deployLedgerBtn) {
         accountModeSelect.addEventListener('change', () => {

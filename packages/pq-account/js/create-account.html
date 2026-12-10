@@ -59,7 +59,7 @@
 
         <div class="mode-toggle">
             <button id="mode-hot" class="active">Software</button>
-            <button id="mode-ledger">Ledger Hardware</button>
+            <button id="mode-ledger">Hardware</button>
         </div>
 
         <!-- Hot Wallet panel -->
@@ -74,18 +74,18 @@
             </div>
         </div>
 
-        <!-- Ledger panel -->
+        <!-- Hardware panel -->
         <div id="panel-ledger" class="mode-panel">
             <div class="input-group">
                 <label for="mnemonic">Mnemonic Phrase</label>
             </div>
             <div class="ledger-info">
-                Both ECDSA and ML-DSA keys are derived on the Ledger secure element
+                Both ECDSA and ML-DSA keys are derived on the hardware wallet
                 via PQ-SLIP. No keys leave the device.<br>
             </div>
 
             <div class="button-container">
-                <button id="deploy-ledger">Connect Ledger & Deploy Account</button>
+                <button id="deploy-ledger">Connect Device & Deploy Account</button>
             </div>
         </div>
     </div>
@@ -105,10 +105,10 @@
             const isFalcon = accountModeSelect.value.startsWith('falcon');
             if (pqAlgoName) pqAlgoName.textContent = isFalcon ? 'Falcon-512' : 'ML-DSA-44';
 
-            // Disable/enable Ledger button
+            // Disable/enable hardware button
             modeLedger.disabled = isFalcon;
 
-            // If Falcon selected and currently on Ledger panel, switch to Hot
+            // If Falcon selected and currently on the hardware panel, switch to Hot
             if (isFalcon && modeLedger.classList.contains('active')) {
                 modeHot.click();
             }

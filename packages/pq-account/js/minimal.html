@@ -252,7 +252,7 @@
             </div>
             <div class="hero-content">
                 <h1>Hardware <span>Post-Quantum</span> Account</h1>
-                <p class="hero-lead">Sepolia testnet &middot; ML-DSA-44 + ECDSA &middot; Ledger wallet</p>
+                <p class="hero-lead">Sepolia testnet &middot; ML-DSA-44 + ECDSA &middot; hardware wallet</p>
             </div>
         </div>
     </header>
@@ -406,7 +406,7 @@ $('btnCreate').addEventListener('click', async () => {
             throw new Error('Factory not found in deployments.json (keys: ' + Object.keys(d || {}).join(', ') + ')');
         }
 
-        setStatus(s, 'Connecting Ledger…', 'info');
+        setStatus(s, 'Connecting to the hardware wallet…', 'info');
         const provider = new ethers.JsonRpcProvider(RPC);
         transport = await openTransport();
         const signer = new LedgerEthSigner(transport, provider, getBipPath());
@@ -445,7 +445,7 @@ $('btnCreate').addEventListener('click', async () => {
             return;
         }
 
-        setStatus(s, 'Confirm on Ledger…', 'info');
+        setStatus(s, 'Confirm on the device…', 'info');
         const gas = await factory.createAccount.estimateGas(preQuantumPubKey, postQuantumPubKey);
         const feeData = await provider.getFeeData();
         const tx = await factory.createAccount(preQuantumPubKey, postQuantumPubKey, {
@@ -465,7 +465,7 @@ $('btnCreate').addEventListener('click', async () => {
     } catch (e) {
         const appNotOpen = e.message.includes('6d00') || e.message.includes('6e00')
             || e.message.includes('6511') || e.message.includes('locked');
-        setStatus(s, appNotOpen ? 'Open the app on your Ledger' : e.message, appNotOpen ? 'info' : 'err');
+        setStatus(s, appNotOpen ? 'Open the app on your device' : e.message, appNotOpen ? 'info' : 'err');
     } finally {
         try { if (transport) await transport.close(); } catch (_) {}
         btn.disabled = false;
@@ -521,7 +521,7 @@ $('btnSend').addEventListener('click', async () => {
         }
         const bundlerUrl = `https://api.pimlico.io/v2/${CHAIN_ID}/rpc?apikey=pim_i3rJWDhHAhvqmPgaA3DsUo`;
 
-        setStatus(s, 'Connecting Ledger…', 'info');
+        setStatus(s, 'Connecting to the hardware wallet…', 'info');
         await hwEcdsa.init({ bip32Path: getBipPath() });
         hwMldsa.setTransport(hwEcdsa.getTransport());
         await hwMldsa.init({ bip32Path: getBipPath() });
@@ -533,7 +533,7 @@ $('btnSend').addEventListener('click', async () => {
         const gas = await estimateUserOperationGas(userOp, bundlerUrl);
         userOp = updateUserOpWithGasEstimates(userOp, gas);
 
-        setStatus(s, 'Sign on Ledger…', 'info');
+        setStatus(s, 'Sign on the device…', 'info');
         const res = await signHybridUserOp(hwEcdsa.getTransport(), getBipPath(), userOp, ENTRY_POINT_ADDRESS, CHAIN_ID);
         const ecdsaSig = ethers.concat([res.ecdsaR, res.ecdsaS, ethers.toBeHex(res.ecdsaV + 27, 1)]);
         userOp.signature = ethers.AbiCoder.defaultAbiCoder().encode(['bytes', 'bytes'], [ecdsaSig, res.mldsaSignature]);

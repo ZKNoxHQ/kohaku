@@ -33,7 +33,8 @@
         <div class="twocols">
             <div class="input-group">
                 <label>Your ERC4337 Account Address</label>
-                <input type="text" id="accountAddress" value="0x869802d6346750e25076e81ee4FEc13d7FA81091">
+                <input type="text" id="accountAddress" readonly placeholder="derived from your keys when signing">
+                <small>Computed from your two public keys by the factory, no need to type it</small>
             </div>
             <div class="input-group">
                 <label>To Address</label>
@@ -60,7 +61,7 @@
 
         <div class="mode-toggle">
             <button id="mode-soft" class="active">Software</button>
-            <button id="mode-ledger">Ledger Hardware</button>
+            <button id="mode-ledger">Hardware</button>
         </div>
 
         <!-- Software panel -->
@@ -75,13 +76,13 @@
             </div>
         </div>
 
-        <!-- Ledger panel -->
+        <!-- Hardware panel -->
         <div id="panel-ledger" class="mode-panel">
             <div class="input-group">
                 <label for="mnemonic">Mnemonic Phrase</label>
             </div>
             <div class="ledger-info">
-                Both ECDSA and ML-DSA keys are derived on the Ledger secure element
+                Both ECDSA and ML-DSA keys are derived on the hardware wallet
                 via PQ-SLIP. No keys leave the device.
             </div>
             <div class="button-container">
@@ -95,7 +96,7 @@
     <!-- Mode toggle + PQ algo wiring (Sepolia only) -->
     <script>
     (function() {
-        // ── PQ algorithm change → disable Ledger if Falcon ──
+        // ── PQ algorithm change → disable hardware mode if Falcon ──
         const pqAlgoSelect = document.getElementById('pqAlgo');
         const modeSoft   = document.getElementById('mode-soft');
         const modeLedger = document.getElementById('mode-ledger');

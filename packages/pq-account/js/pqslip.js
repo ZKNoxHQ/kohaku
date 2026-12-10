@@ -1,7 +1,7 @@
 /**
  * PQ-SLIP: key derivation for hybrid PQ + ECDSA accounts.
  *
- * ECDSA: standard BIP-32 derivation at m/44'/60'/0'/0/0 (same as MetaMask/Rabby/Ledger).
+ * ECDSA: standard BIP-32 derivation at m/44'/60'/0'/0/0 (same as MetaMask, Rabby and hardware wallets).
  * PQ:    SLIP-0010-style — HMAC-SHA512 with algorithm-specific keywords on the BIP-39 seed:
  *          - "ML-DSA-44 seed"  → ML-DSA post-quantum seed
  *          - "Falcon512 seed"  → Falcon-512 post-quantum seed
@@ -58,7 +58,7 @@ export function deriveSeeds(mnemonic, pqAlgo = 'mldsa') {
     console.log("Master chaincode: " + u8ToHex(chainCode));
 
     // Child derivation (SLIP-10): m/44'/60'/0'/0/0
-    // Ledger firmware forces all components to hardened (| 0x80000000)
+    // The hardware wallet firmware forces all components to hardened (| 0x80000000)
     const path = [0x8000002c, 0x8000003c, 0x80000000, 0x80000000, 0x80000000];
     for (const index of path) {
         const data = new Uint8Array(1 + 32 + 4);

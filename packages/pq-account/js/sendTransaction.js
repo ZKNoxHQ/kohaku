@@ -60,63 +60,51 @@ async function getPostQuantumKeyMaterial(pq, pqAlgo) {
     return pqAlgo === 'falcon' ? toFalconEncodedBytes(publicKey) : to_expanded_encoded_bytes(publicKey);
 }
 
-/**
- * Storage slot of `postQuantumLogicContractAddress` in ZKNOX_ERC4337_account
- * (0 _entryPoint, 1 preQuantumPubKey, 2 postQuantumPubKeyHash,
- *  3 preQuantumLogicContractAddress, 4 postQuantumLogicContractAddress).
- */
-const PQ_VERIFIER_SLOT = 4;
-
-/** Verifier names in deployments.json that each pqAlgo can legitimately talk to. */
-const PQ_VERIFIERS = {
-    mldsa:  ['mldsa', 'mldsa44'],
-    falcon: ['falcon'],
+/** Factory in deployments.json for each pqAlgo (the send page offers the K1 accounts). */
+const FACTORY_NAME = {
+    mldsa:  'mldsa44_k1',
+    falcon: 'falcon_k1',
 };
 
-/** address (lowercase) → verifier name, across every network in deployments.json. */
-function verifierNameByAddress() {
-    const map = {};
-    for (const net of Object.values(deployments)) {
-        for (const [name, entry] of Object.entries(net.verifiers || {})) {
-            map[entry.address.toLowerCase()] = name;
-        }
+const FACTORY_ABI = [
+    "function getAddress(bytes calldata preQuantumPubKey, bytes calldata postQuantumPubKey) external view returns (address payable)",
+];
+
+/** The factory address recorded for this chain and algorithm. */
+function factoryAddressFor(chainId, pqAlgo) {
+    const net = Object.values(deployments).find(n => n.chainId !== undefined && BigInt(n.chainId) === chainId);
+    const factory = net?.accounts?.[FACTORY_NAME[pqAlgo]];
+    if (!factory) {
+        throw new Error('No ' + FACTORY_NAME[pqAlgo] + ' factory recorded for chain ' + chainId + '.');
     }
-    return map;
+    return factory.address;
 }
 
 /**
- * Fail fast when the selected PQ algorithm is not the one the deployed account
- * verifies with — otherwise the bundler only reports it as an opaque
- * "AA23 reverted invalid s2 length" (the verifier rejecting a signature of the
- * wrong size). No-op for accounts not deployed yet or verifiers we don't know.
+ * The account address, as the factory derives it from the two public keys
+ * (CREATE2, so the same keys always give the same address). The account must
+ * already exist: this page does not deploy, see create-account.html.
  */
-async function assertAccountUsesAlgo(provider, accountAddress, pqAlgo) {
-    const slot = await provider.getStorage(accountAddress, PQ_VERIFIER_SLOT);
-    const verifier = ethers.getAddress('0x' + slot.slice(-40));
-    if (verifier === ethers.ZeroAddress) return; // not deployed yet
+async function deriveAccountAddress(provider, chainId, pqAlgo, preQuantumPubKey, pqKey) {
+    const factoryAddress = factoryAddressFor(chainId, pqAlgo);
+    const factory = new ethers.Contract(factoryAddress, FACTORY_ABI, provider);
+    const accountAddress = await factory.getAddress(preQuantumPubKey, pqKey);
 
-    const name = verifierNameByAddress()[verifier.toLowerCase()];
-    if (!name) {
-        console.log('Unknown PQ verifier ' + verifier + ' — skipping algorithm check.');
-        return;
-    }
-    console.log('Account PQ verifier: ' + name + ' (' + verifier + ')');
-
-    if (!(PQ_VERIFIERS[pqAlgo] || []).includes(name)) {
+    if (await provider.getCode(accountAddress) === '0x') {
         throw new Error(
-            'This account verifies with "' + name + '", but "' + pqAlgo +
-            '" is selected. Pick the matching algorithm (each one derives a different key, ' +
-            'so the account address differs too).'
+            'No account at ' + accountAddress + ' for these keys with the ' + FACTORY_NAME[pqAlgo] +
+            ' factory (' + factoryAddress + '). Create it first, or check the mode and mnemonic.'
         );
     }
+    return accountAddress;
 }
 
 // ─── Main flow ──────────────────────────────────────────────────────────
 
 export async function sendERC4337Transaction(
-    accountAddress, targetAddress, value, callData,
+    targetAddress, value, callData,
     preQuantumSeed, signingMode, postQuantumSeed,
-    provider, bundlerUrl, pqAlgo = 'mldsa'
+    provider, bundlerUrl, pqAlgo = 'mldsa', onAccountAddress = null
 ) {
     const { pq, ecdsa } = getSigners(signingMode, pqAlgo);
 
@@ -137,6 +125,12 @@ export async function sendERC4337Transaction(
         // The key material every signature carries (the account only stores its hash)
         const pqKey = await getPostQuantumKeyMaterial(pq, pqAlgo);
         console.log("- Post-quantum key material: " + ethers.dataLength(pqKey) + " bytes, hash " + ethers.keccak256(pqKey));
+
+        // The account is a function of the two keys: no need to ask for its address
+        const preQuantumPubKey = ethers.getAddress(ecdsa.getAddress());
+        const accountAddress = await deriveAccountAddress(provider, network.chainId, pqAlgo, preQuantumPubKey, pqKey);
+        console.log("Account: " + accountAddress + " (ECDSA " + preQuantumPubKey + ")");
+        if (onAccountAddress) onAccountAddress(accountAddress);
 
         // 1. Create base UserOp
         let userOp = await createBaseUserOperation(
@@ -177,7 +171,7 @@ export async function sendERC4337Transaction(
         // Submit or preview
         if (!bundlerUrl || bundlerUrl.trim() === '' || bundlerUrl.includes('example.com')) {
             console.log("UserOp signed — no bundler URL configured.");
-            return { success: true, userOp, message: "UserOperation created and signed (bundler needed)" };
+            return { success: true, accountAddress, userOp, message: "UserOperation created and signed (bundler needed)" };
         }
 
         try {
@@ -197,10 +191,10 @@ export async function sendERC4337Transaction(
                 console.log("Timed out — transaction may still be pending.");
             }
 
-            return { success: true, userOpHash, receipt };
+            return { success: true, accountAddress, userOpHash, receipt };
         } catch (error) {
             console.error("Bundler error: " + error.message);
-            return { success: false, error: error.message, userOp };
+            return { success: false, accountAddress, error: error.message, userOp };
         }
 
     } catch (error) {
@@ -269,7 +263,8 @@ function setup() {
                 postQuantumSeed = derived.postQuantumSeed;
             }
             const pimlicoApiKey   = document.getElementById('pimlicoApiKey').value.trim();
-            const accountAddress  = document.getElementById('accountAddress').value.trim();
+            const accountField    = document.getElementById('accountAddress');
+            if (accountField) accountField.value = '';
             let   targetAddress   = document.getElementById('targetAddress').value.trim();
             const valueEth        = document.getElementById('value').value.trim();
 
@@ -289,14 +284,13 @@ function setup() {
             }
             const callData        = document.getElementById('callData').value.trim();
 
-            await assertAccountUsesAlgo(provider, accountAddress, pqAlgo);
-
             const bundlerUrl ='https://api.pimlico.io/v2/' + network.chainId + '/rpc?apikey=' + pimlicoApiKey;
 
             await sendERC4337Transaction(
-                accountAddress, targetAddress, ethers.parseEther(valueEth), callData,
+                targetAddress, ethers.parseEther(valueEth), callData,
                 preQuantumSeed, mode, postQuantumSeed,
-                provider, bundlerUrl, pqAlgo
+                provider, bundlerUrl, pqAlgo,
+                (address) => { if (accountField) accountField.value = address; }
             );
         } catch (error) {
             console.error('Error: ' + error.message);

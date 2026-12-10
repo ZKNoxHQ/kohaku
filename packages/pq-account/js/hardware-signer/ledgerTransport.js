@@ -1,5 +1,5 @@
 /**
- * Low-level Ledger APDU transport for ECDSA + ML-DSA commands.
+ * Low-level APDU transport to the hardware wallet for ECDSA + ML-DSA commands.
  *
  * Firmware handlers (app-mldsa, since the ZKNOX port):
  *   GET_PUBLIC_KEY     (0x05)  → ECDSA public key
@@ -84,13 +84,13 @@ async function sendApdu(transport, ins, p1, p2, data) {
     } catch (e) {
         if (e?.statusCode === SW_BLIND_SIGNING_DISABLED) {
             throw new Error(
-                "The Ledger app refused to blind-sign (status 0xB00A). Open the app's Settings on the " +
+                "The app on the device refused to blind-sign (status 0xB00A). Open the app's Settings on the " +
                 "device, turn 'Blind signing' on and confirm the warning, then retry. Account creation and " +
                 "hash signing need it; only native and ERC-20 transfer UserOps are clear-signed."
             );
         }
         if (e?.statusCode === SW_DENY) {
-            throw new Error("Rejected on the Ledger device.");
+            throw new Error("Rejected on the device.");
         }
         throw e;
     }
@@ -158,8 +158,8 @@ export async function openTransport(mode) {
 }
 
 /**
- * Open a Ledger transport via Bluetooth (Web BLE).
- * Requires HTTPS and a Bluetooth-capable Ledger (Nano X, Stax, Flex).
+ * Open a transport to the hardware wallet via Bluetooth (Web BLE).
+ * Requires HTTPS and a Bluetooth-capable device.
  */
 export async function openTransportBLE() {
     return openTransport('ble');
@@ -169,7 +169,7 @@ export async function openTransportBLE() {
  * Derive the ML-DSA-44 keypair on-device from a BIP32 path (SLIP-0010 with
  * personalization "ML-DSA-44 seed"), and return the 1312-byte public key.
  *
- * The secret key never leaves the secure element. The device stores the
+ * The secret key never leaves the device, which stores the
  * derived pk and seed in RAM until the next keygen/sign operation.
  */
 export async function getMldsaPublicKey(transport, bip32Path) {
@@ -178,7 +178,7 @@ export async function getMldsaPublicKey(transport, bip32Path) {
 }
 
 /**
- * Sign arbitrary bytes with ML-DSA-44 on the Ledger.
+ * Sign arbitrary bytes with ML-DSA-44 on the device.
  *
  * Runs KEYGEN_DILITHIUM first to load the key for @p bip32Path, so this
  * function is self-sufficient (pre-port ZKNOX required a separate
@@ -222,7 +222,7 @@ export async function getEcdsaPublicKey(transport, bip32Path) {
 }
 
 /**
- * Blind-sign a 32-byte hash with ECDSA on the Ledger.
+ * Blind-sign a 32-byte hash with ECDSA on the device.
  */
 export async function signEcdsaHash(transport, bip32Path, hash) {
     if (hash.length !== 32) throw new Error("Hash must be 32 bytes");

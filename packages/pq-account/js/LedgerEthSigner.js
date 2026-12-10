@@ -1,5 +1,5 @@
 /**
- * LedgerEthSigner — ethers v6 AbstractSigner backed by the Ledger secure element.
+ * LedgerEthSigner — ethers v6 AbstractSigner backed by the hardware wallet.
  *
  * Uses the custom ECDSA_SIGN_HASH (INS 0x15) APDU so the private key
  * never leaves the device.
